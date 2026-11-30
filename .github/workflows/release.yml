@@ -61,7 +61,13 @@ jobs:
           }
           $nsis = Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
           if ($nsis) {
-            Copy-Item $nsis.FullName "KuroCat-$ver-x64-setup.exe"
+            $asset = "KuroCat-$ver-x64-setup.exe"
+            Copy-Item $nsis.FullName $asset
+            foreach ($algorithm in @('SHA1', 'SHA256')) {
+              $hash = (Get-FileHash -LiteralPath $asset -Algorithm $algorithm).Hash.ToLowerInvariant()
+              $suffix = $algorithm.ToLowerInvariant()
+              [System.IO.File]::WriteAllText("$asset.$suffix", "$hash  $asset`n", [System.Text.UTF8Encoding]::new($false))
+            }
           }
 
       - name: Upload Windows artifacts
@@ -71,6 +77,8 @@ jobs:
           if-no-files-found: error
           path: |
             KuroCat-*-x64-setup.exe
+            KuroCat-*-x64-setup.exe.sha1
+            KuroCat-*-x64-setup.exe.sha256
 
       - name: Publish Windows assets to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -80,6 +88,8 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             KuroCat-*-x64-setup.exe
+            KuroCat-*-x64-setup.exe.sha1
+            KuroCat-*-x64-setup.exe.sha256
 
   build-macos:
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.linux_only) && !(github.repository == 'Kcxuao/kurocat' && startsWith(github.ref, 'refs/tags/v')) }}
