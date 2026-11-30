@@ -10,6 +10,7 @@ import {
 import { catAudio } from './audio';
 import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import { DaFeiYuRenderer, type DaFeiYuLayout, type FeedingPhase, type MoodMotion } from './dafeiyuRenderer';
+import type { DailyAnimation } from './dafeiyuMotion';
 
 export const LOGICAL_W = 420;
 export const LOGICAL_H = 440;
@@ -891,6 +892,16 @@ export class KuroCatEngine {
 
   public setMoodMotion(phase: MoodMotion): void {
     this.dafeiyu.setMoodMotion(phase, performance.now());
+  }
+
+  public previewDailyAnimation(name: DailyAnimation): string | null {
+    if (this.catBreed !== 'dafeiyu') return '请先在外观中选择大肥鱼。';
+    const now = performance.now();
+    if (!this.dafeiyu.previewDailyAnimation(name, now, this.buildDaFeiYuLayout())) {
+      return '当前正在投喂、桌面动作或密码遮挡中，请稍后再试。';
+    }
+    this.wakeRendering(now);
+    return null;
   }
 
   public setMoodBored(bored: boolean): void {
@@ -1944,6 +1955,7 @@ export class KuroCatEngine {
 
     if (this.catBreed === 'dafeiyu') {
       this.dafeiyu.update(dt, now, this.buildDaFeiYuLayout());
+      if (this.dafeiyu.hasDailyAnimation) this.wakeRendering(now);
     } else {
       // Update plush cat tail key-patting physics for keys near the tail
       if (this.privacyMode || this.asleep) {

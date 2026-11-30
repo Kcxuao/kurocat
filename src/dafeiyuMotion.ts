@@ -1,6 +1,16 @@
 
 export type MoodMotion = 'walk' | 'grip' | 'tug' | 'stumble' | 'crouch' | 'hop' | 'land' | 'rebound' | 'stop';
-type Phase = Exclude<MoodMotion, 'stop'> | 'doze' | 'wake' | 'codex-work' | 'codex-done' | 'codex-approval';
+export const DAILY_ANIMATIONS = {
+  stretch: { label: '伸懒腰', duration: 3000 },
+  'rub-eyes': { label: '揉眼睛', duration: 2600 },
+  'look-around': { label: '左右张望', duration: 3200 },
+  wave: { label: '挥手摆尾', duration: 2600 },
+} as const;
+export type DailyAnimation = keyof typeof DAILY_ANIMATIONS;
+export function isDailyAnimation(value: unknown): value is DailyAnimation {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(DAILY_ANIMATIONS, value);
+}
+type Phase = Exclude<MoodMotion, 'stop'> | 'doze' | 'wake' | 'codex-work' | 'codex-done' | 'codex-approval' | DailyAnimation;
 type Hand = readonly [x: number, y: number];
 type Body = readonly [x: number, y: number, angle: number, squash: number, tailX: number, tailY: number];
 type Keyframe = readonly [ms: number, ...body: Body];
@@ -12,6 +22,27 @@ interface Clip {
 }
 
 const clips: Record<Phase, Clip> = {
+  stretch: {
+    keys: [[0, 0, 0, 0, 0, 0, 0], [700, -2, -9, -0.045, 0, -8, -6],
+      [1700, 3, -11, 0.035, 0, 10, -9], [2300, 0, -5, 0, 0, 3, -3], [3000, 0, 0, 0, 0, 0, 0]],
+    left: [0.24, 0.35], right: [0.76, 0.35],
+  },
+  'rub-eyes': {
+    keys: [[0, 0, 0, 0, 0, 0, 0], [500, -2, 3, -0.035, 0, -4, 4],
+      [1800, 2, 2, 0.025, 0, 4, 3], [2600, 0, 0, 0, 0, 0, 0]],
+    left: [0.39, 0.48], right: [0.60, 0.48],
+  },
+  'look-around': {
+    keys: [[0, 0, 0, 0, 0, 0, 0], [700, -9, -2, -0.045, 0, -10, 2],
+      [1250, -9, -2, -0.045, 0, -10, 2], [2100, 9, -2, 0.045, 0, 10, 2],
+      [2600, 9, -2, 0.045, 0, 10, 2], [3200, 0, 0, 0, 0, 0, 0]],
+    left: [0.33, 0.76], right: [0.67, 0.76],
+  },
+  wave: {
+    keys: [[0, 0, 0, 0, 0, 0, 0], [500, -3, -3, -0.035, 0, 0, -4],
+      [1900, -3, -3, -0.035, 0, 0, -4], [2600, 0, 0, 0, 0, 0, 0]],
+    left: [0.33, 0.76], right: [0.76, 0.42],
+  },
   'codex-approval': {
     keys: [[0, 0, 3, 0, 0, 0, 0], [210, 0, -10, -0.07, -0.035, 9, -13],
       [380, 0, -3, -0.02, 0, 4, -2]],
@@ -108,7 +139,28 @@ export function sampleDaFeiYuMotion(phase: Phase, ms: number) {
   let [x, y, tilt, squash, tailX, tailY] = sample(clip.keys, ms);
   let { left, right } = clip;
   let face: 'idle' | 'blink' | 'shy' | 'happy' = 'idle';
-  if (phase === 'codex-work') {
+  let gazeX = 0;
+  if (isDailyAnimation(phase)) {
+    const edge = Math.max(0, Math.min(1, ms / 450, (DAILY_ANIMATIONS[phase].duration - ms) / 550));
+    const amount = edge * edge * (3 - 2 * edge);
+    if (phase === 'rub-eyes') {
+      const rub = Math.sin(ms * 0.023) * 0.016;
+      left = [left[0] + rub, left[1] + Math.cos(ms * 0.023) * 0.009];
+      right = [right[0] - rub, right[1] - Math.cos(ms * 0.023) * 0.009];
+      if (amount > 0.2) face = 'blink';
+    } else if (phase === 'wave') {
+      right = [right[0] + Math.sin(ms * 0.021) * 0.045, right[1] + Math.cos(ms * 0.021) * 0.012];
+      tailX += Math.sin(ms * 0.014) * 19 * amount;
+      tailY += Math.cos(ms * 0.014) * 7 * amount;
+      if (amount > 0.2) face = 'happy';
+    } else if (phase === 'stretch') {
+      if (amount > 0.4) face = 'blink';
+    } else {
+      gazeX = x / 9 * 3.5 * amount;
+    }
+    left = [0.33 + (left[0] - 0.33) * amount, 0.76 + (left[1] - 0.76) * amount];
+    right = [0.67 + (right[0] - 0.67) * amount, 0.76 + (right[1] - 0.76) * amount];
+  } else if (phase === 'codex-work') {
     const beat = Math.sin(ms * 0.035);
     y += Math.abs(beat) * 2;
     left = [0.35, 0.81 + beat * 0.028];
@@ -143,5 +195,5 @@ export function sampleDaFeiYuMotion(phase: Phase, ms: number) {
   const yawn = phase === 'doze' && ms < 1000 ? Math.sin(Math.PI * ms / 1000) : 0;
   const eyesWide = (phase === 'stumble' || phase === 'wake') && ms < 230;
   const sleeping = phase === 'doze' && ms > 2810;
-  return { x, y, tilt, squash, tailX, tailY, left, right, face, yawn, eyesWide, sleeping, ms, holdingSign: phase === 'codex-approval' };
+  return { x, y, tilt, squash, tailX, tailY, left, right, face, gazeX, yawn, eyesWide, sleeping, ms, holdingSign: phase === 'codex-approval' };
 }

@@ -6,7 +6,8 @@ import './settings.css';
 import { setupAiSettings } from './aiSettings';
 import { setupShortcutManager } from './shortcutManager';
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { emitTo, listen } from '@tauri-apps/api/event';
+import { isDailyAnimation } from './dafeiyuMotion';
 import { DEFAULT_TAIL_KEY_IDS, type KeyboardOrientation, type TailKeyMode } from './catEngine';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
 import type { KeyboardLayoutId } from './keyboardLayout';
@@ -442,6 +443,19 @@ async function bootstrap(): Promise<void> {
   syncUI();
   renderFooterUpdateState();
   switchTab('appearance');
+
+  document.querySelectorAll<HTMLButtonElement>('[data-daily-animation]').forEach(button => {
+    button.addEventListener('click', () => {
+      const name = button.dataset.dailyAnimation;
+      if (isDailyAnimation(name)) void emitTo('main', 'kuro-preview-daily-animation', name).catch(error => {
+        document.getElementById('daily-animation-status')!.textContent = String(error);
+      });
+    });
+  });
+  await listen<string | null>('kuro-daily-preview-result', ({ payload }) => {
+    document.getElementById('daily-animation-status')!.textContent = payload ?? '正在桌宠上播放。';
+    if (!payload) closeMenu();
+  });
 
   const isWin7 = await invoke<boolean>('is_win7_ulw_mode').catch(() => false);
   if (isWin7) {

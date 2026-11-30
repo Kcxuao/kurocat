@@ -2,7 +2,7 @@ import idleUrl from './assets/dafeiyu/notail_idle.png';
 import blinkUrl from './assets/dafeiyu/notail_blink.png';
 import shyUrl from './assets/dafeiyu/notail_shy.png';
 import happyUrl from './assets/dafeiyu/notail_happy2.png';
-import { sampleDaFeiYuMotion, type MoodMotion } from './dafeiyuMotion';
+import { DAILY_ANIMATIONS, sampleDaFeiYuMotion, type DailyAnimation, type MoodMotion } from './dafeiyuMotion';
 export type { MoodMotion } from './dafeiyuMotion';
 
 export type FeedingPhase = 'walk' | 'eat' | 'return' | 'stop';
@@ -83,6 +83,18 @@ export class DaFeiYuRenderer {
   private motionAt = 0;
   private boredAt: number | null = null;
   private wake: { at: number; from: ReturnType<typeof sampleDaFeiYuMotion> } | null = null;
+  private daily: { name: DailyAnimation; at: number; manual: boolean } | null = null;
+  private nextDailyAt = performance.now() + 9000;
+  private lastDaily: DailyAnimation | null = null;
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  public previewDailyAnimation(name: DailyAnimation, now: number, layout: DaFeiYuLayout): boolean {
+    if (layout.privacyMode || this.isFeeding || this.isPerforming) return false;
+    this.daily = { name, at: now, manual: true };
+    return true;
+  }
+
+  public get hasDailyAnimation(): boolean { return this.daily !== null; }
 
   public setMoodMotion(phase: MoodMotion, now: number): void {
     this.motion = phase;
@@ -109,6 +121,7 @@ export class DaFeiYuRenderer {
   private motionPose(now: number, layout: DaFeiYuLayout) {
     if (layout.privacyMode || this.isFeeding) return null;
     if (this.motion !== 'stop') return sampleDaFeiYuMotion(this.motion, Math.max(0, now - this.motionAt));
+    if (this.daily?.manual) return sampleDaFeiYuMotion(this.daily.name, Math.max(0, now - this.daily.at));
     if (this.codexApprovalAt !== null && now - this.codexApprovalAt < 1850) {
       return sampleDaFeiYuMotion('codex-approval', now - this.codexApprovalAt);
     }
@@ -116,6 +129,7 @@ export class DaFeiYuRenderer {
     if (this.codexDoneAt !== null && now - this.codexDoneAt < 1350) {
       return sampleDaFeiYuMotion('codex-done', Math.max(0, now - this.codexDoneAt));
     }
+    if (this.daily) return sampleDaFeiYuMotion(this.daily.name, Math.max(0, now - this.daily.at));
     if (this.boredAt !== null) return sampleDaFeiYuMotion('doze', Math.max(0, now - this.boredAt));
     if (!this.wake) return null;
     const ms = Math.max(0, now - this.wake.at);
@@ -382,6 +396,31 @@ export class DaFeiYuRenderer {
       !layout.privacyMode &&
       !isHappy &&
       (layout.mouseLeft || layout.mouseRight || now - layout.mouseActiveAt < 900);
+
+    const manual = this.daily?.manual === true;
+    const lastInput = Math.max(this.lastKeyAt, this.lastMouseClickAt, layout.mouseActiveAt, layout.mouseClickAt);
+    const held = this.leftHand.heldVks.size + this.rightHand.heldVks.size + this.tail.heldVks.size > 0 || layout.mouseLeft || layout.mouseRight;
+    const inputBusy = manual
+      ? now - this.daily!.at > 300 && (held || lastInput > this.daily!.at + 200)
+      : isTyping || held || now - lastInput < 8000 || isHappy;
+    const busy = layout.privacyMode || this.isFeeding || this.isPerforming || inputBusy
+      || (!manual && (this.reducedMotion.matches || this.codexWorking || this.boredAt !== null
+        || this.wake !== null && now - this.wake.at < 730
+        || this.codexApprovalAt !== null && now - this.codexApprovalAt < 1850
+        || this.codexDoneAt !== null && now - this.codexDoneAt < 1350));
+    if (busy) {
+      this.daily = null;
+      this.nextDailyAt = Math.max(this.nextDailyAt, now + 8000);
+    } else if (this.daily && now - this.daily.at >= DAILY_ANIMATIONS[this.daily.name].duration) {
+      this.daily = null;
+      this.nextDailyAt = now + 18000 + Math.random() * 22000;
+    } else if (!this.daily && now >= this.nextDailyAt) {
+      const names = Object.keys(DAILY_ANIMATIONS) as DailyAnimation[];
+      let index = Math.floor(Math.random() * names.length);
+      if (names[index] === this.lastDaily) index = (index + 1) % names.length;
+      this.lastDaily = names[index];
+      this.daily = { name: this.lastDaily, at: now, manual: false };
+    }
 
     // 1) Calm 2.8s typing-speed window + hysteresis-locked blush mood (min 2.2s dwell, zero flicker!)
     while (this.keyTimes.length && now - this.keyTimes[0] > 2800) {
@@ -890,7 +929,7 @@ export class DaFeiYuRenderer {
         ctx.save();
         ctx.translate(-g.drawW * 0.5, -g.drawH + g.pivotOff);
         ctx.scale(g.drawW / 224, g.drawH / 278);
-        this.renderLiveEyes(ctx, g.pose ? 0 : this.eyeGazeX, g.pose ? 0 : this.eyeGazeY, this.sprites.idle);
+        this.renderLiveEyes(ctx, g.pose ? g.pose.gazeX : this.eyeGazeX, g.pose ? 0 : this.eyeGazeY, this.sprites.idle);
         ctx.restore();
       }
 

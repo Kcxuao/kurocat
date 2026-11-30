@@ -5,7 +5,8 @@ import { attachCodexWork } from './codexWorkView';
 import type { FeedingPhase, MoodMotion } from './dafeiyuRenderer';
 import './style.css';
 import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { emitTo, listen } from '@tauri-apps/api/event';
+import { isDailyAnimation } from './dafeiyuMotion';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   DEFAULT_TAIL_KEY_IDS,
@@ -957,6 +958,11 @@ async function bootstrap(): Promise<void> {
   });
 
   if (navigator.userAgent.includes('Windows')) void attachCodexWork(engine).catch(() => {});
+
+  await listen<unknown>('kuro-preview-daily-animation', ({ payload }) => {
+    if (!isDailyAnimation(payload)) return;
+    void emitTo('menu', 'kuro-daily-preview-result', engine.previewDailyAnimation(payload));
+  });
 
   let moodExpressionTimer: number | undefined;
   await listen<'bored' | 'low'>('kuro-mood-expression', ({ payload }) => {
