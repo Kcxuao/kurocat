@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>高清面部连续变形检查</title>
+<style>
+  body { background:#202631; color:#e6edf5; font:14px system-ui; padding:24px; }
+  #views { display:flex; flex-wrap:wrap; gap:20px; }
+  figure { margin:0; } canvas { width:224px; height:auto; background:#141820; }
+  figcaption { margin:8px 0; } pre { white-space:pre-wrap; }
+</style>
+<h1 id="status">正在检查真实 WebGL 渲染…</h1>
+<div id="views"></div><pre id="result"></pre>
+<script type="module">
+  import { sampleDaFeiYuMotion } from '/src/dafeiyuMotion.ts';
+  import { DaFeiYuFace } from '/src/dafeiyuFace.ts';
+  import imageUrl from '/src/assets/dafeiyu/dafeiyu-hd-base.png';
+  const assert = (ok, text) => { if (!ok) throw new Error(text); };
+  const image = new Image(); image.src = imageUrl;
+  const status = document.querySelector('#status');
+  try {
+    await image.decode();
+    function shot(label, source) {
+      const canvas = document.createElement('canvas');
+      canvas.width=image.naturalWidth; canvas.height=image.naturalHeight;
+      const ctx=canvas.getContext('2d', {willReadFrequently:true});
+      ctx.drawImage(source,0,0);
+      const data=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+      if (label) {
+        const figure=document.createElement('figure'); const caption=document.createElement('figcaption');
+        caption.textContent=label; figure.append(canvas,caption); document.querySelector('#views').append(figure);
+      }
+      return data;
+    }
+    const original=shot('原始高清图',image);
+    function difference(frame) {
+      let inside=0, count=0, mouthTotal=0, mouthCount=0, outside=0;
+      for(let y=0;y<image.naturalHeight;y++) for(let x=0;x<image.naturalWidth;x++) {
+        const i=(y*image.naturalWidth+x)*4;
+        if(original[i+3]<200 || frame[i+3]<200) continue;
+        const nx=x/image.naturalWidth*224, ny=y/image.naturalHeight*278;
+        const mouth=nx>99&&nx<118&&ny>143&&ny<160;
+        const eye=ny>110&&ny<160&&((nx>60&&nx<107)||(nx>109&&nx<159));
+        for(let c=0;c<3;c++) {
+          const delta=Math.abs(frame[i+c]-original[i+c]);
+          if(mouth) { mouthTotal+=delta; mouthCount++; }
+          else if(eye) { inside+=delta; count++; } else outside=Math.max(outside,delta);
+        }
+      }
+      return {eye:inside/count, mouth:mouthTotal/mouthCount, outside};
+    }
+    const renderer=new DaFeiYuFace(); let now=1000;
+    assert(renderer.render(image,'idle',0,0,now)===image,'待机应直接使用原图');
+    let frame=renderer.render(image,'idle',4,2,now+=16);
+    assert(frame instanceof HTMLCanvasElement,'WebGL 不可用或着色器编译失败');
+    const looking=difference(shot('动眼',frame));
+    const returning=difference(shot('回中途中',renderer.render(image,'idle',0.3,0.1,now+=16)));
+    assert(looking.outside<=3 && returning.outside<=3,'动眼改变了眼部以外的颜色');
+    assert(returning.eye<looking.eye,'回中没有收敛到原图');
+    for(let i=0;i<12;i++) frame=renderer.render(image,'blink',0,0,now+=16);
+    const closedPixels=shot('普通闭眼',frame);
+    const closed=difference(closedPixels);
+    function irisPixels(pixels) {
+      let count=0;
+      for(const [ex,ey] of [[84.5,135.4],[133.5,135.2]]) {
+        for(let y=-7;y<=7;y+=0.5) for(let x=-8;x<=8;x+=0.5) {
+          const px=Math.round((ex+x)/224*image.naturalWidth);
+          const py=Math.round((ey+y)/278*image.naturalHeight);
+          const i=(py*image.naturalWidth+px)*4;
+          if(pixels[i+2]>pixels[i]+20 && pixels[i+2]>pixels[i+1]+10) count++;
+        }
+      }
+      return count;
+    }
+    const wave=sampleDaFeiYuMotion('wave',1300);
+    assert(wave.face==='happy','必须检查挥手实际使用的开心表情');
+    let midPixels;
+    for(let i=0;i<30;i++) renderer.render(image,'idle',0,0,now+=16);
+    for(let i=0;i<12;i++) {
+      frame=renderer.render(image,wave.face,wave.gazeX,wave.gazeY,now+=16,wave.mouthOpen,wave.mouthPucker);
+      if(i===1) midPixels=shot('挥手闭眼中间帧',frame);
+    }
+    const happyPixels=shot('挥手摆尾 · 开心闭眼',frame);
+    const happyClosed=difference(happyPixels);
+    const remainingIris={blink:irisPixels(closedPixels),happy:irisPixels(happyPixels)};
+    let hairSamples=0;
+    for(const [nx,ny] of [[98,123],[100,125],[102,127],[104,129],[149,127]]) {
+      const i=(Math.round(ny/278*image.naturalHeight)*image.naturalWidth+Math.round(nx/224*image.naturalWidth))*4;
+      if(original[i+2]<=original[i]+4 || original[i+2]<=original[i+1]) continue;
+      hairSamples++;
+      for(const frame of [closedPixels,happyPixels]) for(let c=0;c<3;c++) {
+        assert(Math.abs(frame[i+c]-original[i+c])<=3,'闭眼拉动或覆盖了刘海');
+      }
+    }
+    assert(hairSamples>=3,'刘海校准点未覆盖足够的头发像素');
+    document.querySelector('#result').textContent=JSON.stringify({remainingIris,closed,happyClosed},null,2);
+    assert(remainingIris.blink===0 && remainingIris.happy===0,'闭眼仍残留蓝色虹膜或眼角没有合拢');
+    assert(happyClosed.outside<=3,'开心闭眼改变了脸部轮廓');
+    assert(closed.eye>2,'闭眼纹理没有变化');
+    assert(closed.outside<=3,'闭眼改变了眼部以外的颜色');
+    assert(closed.mouth<1,'普通眨眼不应该牵动嘴巴');
+    assert(happyClosed.mouth>2,'挥手笑眼没有对应笑嘴');
+    const nextWave=sampleDaFeiYuMotion('wave',800);
+    for(let i=0;i<12;i++) frame=renderer.render(image,nextWave.face,0,0,now+=16,nextWave.mouthOpen,nextWave.mouthPucker);
+    const nextSmile=shot(null,frame);
+    let mouthMotion=0,mouthMotionSamples=0;
+    for(let y=144;y<159;y+=0.5) for(let x=100;x<117;x+=0.5) {
+      const i=(Math.round(y/278*image.naturalHeight)*image.naturalWidth+Math.round(x/224*image.naturalWidth))*4;
+      for(let c=0;c<3;c++) { mouthMotion+=Math.abs(nextSmile[i+c]-happyPixels[i+c]);mouthMotionSamples++; }
+    }
+    mouthMotion/=mouthMotionSamples;
+    assert(mouthMotion>0.1,'挥手嘴型没有随时间开合');
+    function mouthRegions(pixels) {
+      const x0=Math.floor(102/224*image.naturalWidth), x1=Math.ceil(115/224*image.naturalWidth);
+      const y0=Math.floor(147/278*image.naturalHeight), y1=Math.ceil(156.5/278*image.naturalHeight);
+      const w=x1-x0,h=y1-y0, dark=new Uint8Array(w*h);
+      for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
+        const i=((y+y0)*image.naturalWidth+x+x0)*4;
+        dark[y*w+x]=pixels[i]<190&&pixels[i+1]<130&&pixels[i+2]<145 ? 1:0;
+      }
+      let regions=0;
+      for(let i=0;i<dark.length;i++) if(dark[i]) {
+        let area=0; const queue=[i];dark[i]=0;
+        while(queue.length) {
+          const n=queue.pop(), x=n%w,y=Math.floor(n/w);area++;
+          for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++) {
+            const nx=x+dx,ny=y+dy,m=ny*w+nx;
+            if(nx>=0&&nx<w&&ny>=0&&ny<h&&dark[m]) {dark[m]=0;queue.push(m);}
+          }
+        }
+        if(area>4) regions++;
+      }
+      return regions;
+    }
+    assert(mouthRegions(happyPixels)===1,'笑嘴出现了双重嘴型');
+    const yawn=sampleDaFeiYuMotion('doze',500);
+    for(let i=0;i<12;i++) frame=renderer.render(image,yawn.face,0,0,now+=16,yawn.mouthOpen,yawn.mouthPucker);
+    const yawnPixels=shot('打哈欠 · 张嘴',frame), yawnChange=difference(yawnPixels);
+    assert(yawnChange.mouth>2 && mouthRegions(yawnPixels)===1,'打哈欠嘴型缺失或重复');
+    const blow=sampleDaFeiYuMotion('bubble',1000);
+    for(let i=0;i<16;i++) frame=renderer.render(image,blow.face,0,0,now+=16,blow.mouthOpen,blow.mouthPucker);
+    const blowPixels=shot('吹泡泡 · 嘟嘴',frame), blowChange=difference(blowPixels);
+    assert(blowChange.mouth>1 && mouthRegions(blowPixels)===1,'吹泡泡嘴型缺失或重复');
+    assert(yawnChange.outside<=3 && blowChange.outside<=3,'嘴型改变了脸部轮廓');
+    for(let i=0;i<30;i++) frame=renderer.render(image,'idle',0,0,now+=16);
+    assert(frame===image,'恢复待机没有回到原图');
+    const neutral=difference(shot('恢复待机',frame));
+    assert(neutral.eye===0 && neutral.outside===0,'恢复待机像素与原图不一致');
+    status.textContent='PASS：眼睛、笑嘴、哈欠、嘟嘴与待机回位通过';
+    document.querySelector('#result').textContent=JSON.stringify({looking,returning,closed,happyClosed,yawnChange,blowChange,mouthMotion,remainingIris,hairSamples,neutral},null,2);
+    document.body.dataset.result='pass';
+  } catch(error) {
+    status.textContent='FAIL：'+error.message;
+    document.body.dataset.result='fail';
+  }
+</script>
+</html>

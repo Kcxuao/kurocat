@@ -1,4 +1,4 @@
-BigFish (大肥鱼 / 鲸鱼娘) sprite frames in this directory are derived exclusively
+The original BigFish (大肥鱼 / 鲸鱼娘) notail_* sprite frames are derived exclusively
 from the MIT-licensed runtime pet assets of `PC2005-cloud/dsh-pet` (repackaged in
 `QCYTSN/dsh-dafeiyu` under `assets/pet/`). No restricted `legacy/` frames are used.
 

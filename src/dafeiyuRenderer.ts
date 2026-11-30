@@ -1,11 +1,10 @@
-import idleUrl from './assets/dafeiyu/notail_idle.png';
-import blinkUrl from './assets/dafeiyu/notail_blink.png';
-import shyUrl from './assets/dafeiyu/notail_shy.png';
-import happyUrl from './assets/dafeiyu/notail_happy2.png';
+import idleUrl from './assets/dafeiyu/dafeiyu-hd-base.png';
+import { DAFEIYU_MOUTH, DaFeiYuFace } from './dafeiyuFace';
 import { DAILY_ANIMATIONS, sampleDaFeiYuMotion, type DailyAnimation, type MoodMotion } from './dafeiyuMotion';
 export type { MoodMotion } from './dafeiyuMotion';
 
 export type FeedingPhase = 'walk' | 'eat' | 'return' | 'stop';
+type Expression = 'idle' | 'blink' | 'shy' | 'happy';
 
 export interface DaFeiYuLayout {
   logicalW: number;
@@ -55,16 +54,15 @@ interface FloatingParticle {
 
 /**
  * BigFish (大肥鱼 / 鲸鱼娘) companion renderer for KuroCat.
- * Uses MIT-licensed `PC2005-cloud/dsh-pet` (via `QCYTSN/dsh-dafeiyu`) armless/tailless sprites
+ * Uses a user-provided high-resolution armless/tailless base texture
  * with Live2D-style eye gaze tracking toward mouse/keyboard, procedural pure-round chibi hands,
  * plump flared maid sleeves, animated ocean-blue whale tail slapping right-edge keys,
  * calm hysteresis-locked typing-speed cheek blush, 3-limb simultaneous mouse+keyboard+tail
  * support, and adorable hands-covering-eyes password privacy mode.
  */
 export class DaFeiYuRenderer {
-  private sprites: Record<'idle' | 'blink' | 'shy' | 'happy', HTMLImageElement>;
-  private hairBangsCanvas: HTMLCanvasElement | null = null;
-  private hairBangsAttempted = false;
+  private sprites: Record<Expression, HTMLImageElement>;
+  private face = new DaFeiYuFace();
   private feedingPhase: FeedingPhase = 'stop';
   private feedingStartedAt = 0;
   private bowlAmount = 0;
@@ -116,6 +114,10 @@ export class DaFeiYuRenderer {
 
   public get isPerforming(): boolean {
     return this.motion !== 'stop';
+  }
+
+  public restsInFrontOfDesk(now: number, layout: DaFeiYuLayout): boolean {
+    return this.motionPose(now, layout)?.resting === true;
   }
 
   private motionPose(now: number, layout: DaFeiYuLayout) {
@@ -224,17 +226,9 @@ export class DaFeiYuRenderer {
   private particles: FloatingParticle[] = [];
 
   constructor() {
-    const mk = (src: string) => {
-      const img = new Image();
-      img.src = src;
-      return img;
-    };
-    this.sprites = {
-      idle: mk(idleUrl),
-      blink: mk(blinkUrl),
-      shy: mk(shyUrl),
-      happy: mk(happyUrl),
-    };
+    const base = new Image();
+    base.src = idleUrl;
+    this.sprites = { idle: base, blink: base, shy: base, happy: base };
   }
 
   public onPrivacyModeChanged(active: boolean): void {
@@ -399,11 +393,17 @@ export class DaFeiYuRenderer {
 
     const manual = this.daily?.manual === true;
     const lastInput = Math.max(this.lastKeyAt, this.lastMouseClickAt, layout.mouseActiveAt, layout.mouseClickAt);
+    const lastIntentionalInput = Math.max(this.lastKeyAt, this.lastMouseClickAt, layout.mouseClickAt);
     const held = this.leftHand.heldVks.size + this.rightHand.heldVks.size + this.tail.heldVks.size > 0 || layout.mouseLeft || layout.mouseRight;
+    if (this.daily?.name === 'phone' && now - this.daily.at >= 650 && now - this.daily.at < 3400
+      && (held || lastInput > this.daily.at + 200)) {
+      this.daily.at = now - 3400;
+    }
+    const hidingPhone = this.daily?.name === 'phone' && now - this.daily.at >= 3400 && now - this.daily.at < 4050;
     const inputBusy = manual
-      ? now - this.daily!.at > 300 && (held || lastInput > this.daily!.at + 200)
+      ? now - this.daily!.at > 300 && (held || lastIntentionalInput > this.daily!.at + 200)
       : isTyping || held || now - lastInput < 8000 || isHappy;
-    const busy = layout.privacyMode || this.isFeeding || this.isPerforming || inputBusy
+    const busy = layout.privacyMode || this.isFeeding || this.isPerforming || (inputBusy && !hidingPhone)
       || (!manual && (this.reducedMotion.matches || this.codexWorking || this.boredAt !== null
         || this.wake !== null && now - this.wake.at < 730
         || this.codexApprovalAt !== null && now - this.codexApprovalAt < 1850
@@ -626,7 +626,8 @@ export class DaFeiYuRenderer {
     const charCenterX = charX + (pose?.x ?? this.bodyShiftX);
     const charBaseY = baseCharY + (pose?.y ?? breath);
     const drawW = layout.is108 ? 268 : 262;
-    const drawH = drawW * (278 / 224);
+    const ratio = this.sprites.idle.naturalHeight / this.sprites.idle.naturalWidth;
+    const drawH = drawW * (Number.isFinite(ratio) && ratio > 0 ? ratio : 278 / 224);
     const pivotOff = 48;
     const pivotY = charBaseY - pivotOff;
 
@@ -656,230 +657,6 @@ export class DaFeiYuRenderer {
     };
   }
 
-  private ensureHairBangsCanvas(img: HTMLImageElement): HTMLCanvasElement | null {
-    if (this.hairBangsAttempted) return this.hairBangsCanvas;
-    if (!img.complete || img.naturalWidth <= 0) return null;
-    this.hairBangsAttempted = true;
-    try {
-      const cropX = 60;
-      const cropY = 105;
-      const cropW = 102;
-      const cropH = 42;
-      const srcCanvas = document.createElement('canvas');
-      srcCanvas.width = 224;
-      srcCanvas.height = 278;
-      const sctx = srcCanvas.getContext('2d', { willReadFrequently: true });
-      if (!sctx) return null;
-      sctx.drawImage(img, 0, 0, 224, 278);
-      const idata = sctx.getImageData(cropX, cropY, cropW, cropH);
-      const d = idata.data;
-      for (let ly = 0; ly < cropH; ly++) {
-        const y = cropY + ly;
-        for (let lx = 0; lx < cropW; lx++) {
-          const x = cropX + lx;
-          const idx = (ly * cropW + lx) * 4;
-          const r = d[idx];
-          const g = d[idx + 1];
-          const b = d[idx + 2];
-          const a = d[idx + 3];
-          const inCenterBangs =
-            (x >= 96 && x <= 122 && y <= 137) || (x >= 100 && x <= 118 && y <= 141);
-          const inOuterHair = (x <= 69 || x >= 149) && y <= 145;
-          const isHairPixel =
-            a > 90 && ((r < 175 && b >= r - 6) || (r < 125 && g < 120 && b < 165));
-          if (!((inCenterBangs || inOuterHair) && isHairPixel)) {
-            d[idx + 3] = 0;
-          }
-        }
-      }
-      const out = document.createElement('canvas');
-      out.width = cropW;
-      out.height = cropH;
-      const octx = out.getContext('2d');
-      if (!octx) return null;
-      octx.putImageData(idata, 0, 0);
-      this.hairBangsCanvas = out;
-      return out;
-    } catch {
-      return null;
-    }
-  }
-
-  private traceClosedSpline(
-    ctx: CanvasRenderingContext2D,
-    pts: ReadonlyArray<readonly [number, number]>,
-  ): void {
-    const n = pts.length;
-    if (n < 3) return;
-    ctx.beginPath();
-    ctx.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 0; i < n; i++) {
-      const p0 = pts[(i - 1 + n) % n];
-      const p1 = pts[i];
-      const p2 = pts[(i + 1) % n];
-      const p3 = pts[(i + 2) % n];
-      const cp1x = p1[0] + (p2[0] - p0[0]) / 6;
-      const cp1y = p1[1] + (p2[1] - p0[1]) / 6;
-      const cp2x = p2[0] - (p3[0] - p1[0]) / 6;
-      const cp2y = p2[1] - (p3[1] - p1[1]) / 6;
-      ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2[0], p2[1]);
-    }
-    ctx.closePath();
-  }
-
-  /**
-   * Draws Live2D-style moving sapphire eyes in native 224x278 sprite space when looking toward mouse/keyboard.
-   * Smoothly crossfades to 100% original untouched sprite pixels when looking straight ahead at rest.
-   */
-  private renderLiveEyes(
-    ctx: CanvasRenderingContext2D,
-    gazeX: number,
-    gazeY: number,
-    idleImg: HTMLImageElement,
-  ): void {
-    const gazeMag = Math.hypot(gazeX, gazeY);
-    const alpha = Math.min(1, gazeMag / 0.55);
-    if (alpha <= 0.02) return;
-
-    const eyes: Array<{
-      side: -1 | 1;
-      ix: number;
-      iy: number;
-      irx: number;
-      iry: number;
-      pts: ReadonlyArray<readonly [number, number]>;
-    }> = [
-      {
-        side: -1,
-        ix: 84.5,
-        iy: 137.4,
-        irx: 9.7,
-        iry: 10.2,
-        pts: [
-          [69.8, 132.8],
-          [76.0, 128.0],
-          [85.0, 127.4],
-          [93.5, 129.4],
-          [97.2, 134.5],
-          [95.5, 143.5],
-          [89.0, 147.2],
-          [80.0, 147.2],
-          [72.5, 143.8],
-          [69.8, 138.0],
-        ],
-      },
-      {
-        side: 1,
-        ix: 133.5,
-        iy: 137.2,
-        irx: 9.8,
-        iry: 10.2,
-        pts: [
-          [120.8, 134.5],
-          [124.5, 129.2],
-          [133.5, 127.2],
-          [142.5, 128.0],
-          [148.2, 132.8],
-          [148.2, 138.0],
-          [145.5, 143.8],
-          [138.0, 147.2],
-          [129.0, 147.2],
-          [122.5, 143.5],
-        ],
-      },
-    ];
-
-    ctx.save();
-    ctx.globalAlpha = alpha;
-
-    for (const e of eyes) {
-      ctx.save();
-      this.traceClosedSpline(ctx, e.pts);
-      ctx.clip();
-
-      // 1) Warm anime sclera + cool-lavender upper-lash cast shadow
-      const scleraGrad = ctx.createLinearGradient(0, 127, 0, 146);
-      scleraGrad.addColorStop(0.0, '#c0b4c8');
-      scleraGrad.addColorStop(0.28, '#e8dce2');
-      scleraGrad.addColorStop(0.58, '#f6ecf0');
-      scleraGrad.addColorStop(1.0, '#faf3f5');
-      ctx.fillStyle = scleraGrad;
-      ctx.fillRect(e.ix - 18, 125, 36, 25);
-
-      // 2) Moving ocean-sapphire iris (matched 1:1 to notail_idle.png)
-      const icx = e.ix + gazeX;
-      const icy = e.iy + gazeY;
-      const irx = e.irx;
-      const iry = e.iry;
-
-      ctx.fillStyle = '#1a2446';
-      ctx.beginPath();
-      ctx.ellipse(icx, icy, irx, iry, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      const irisGrad = ctx.createLinearGradient(icx, icy - iry * 0.92, icx, icy + iry * 0.92);
-      irisGrad.addColorStop(0.0, '#162654');
-      irisGrad.addColorStop(0.36, '#28407c');
-      irisGrad.addColorStop(0.66, '#5898ca');
-      irisGrad.addColorStop(0.88, '#b6e4f6');
-      irisGrad.addColorStop(1.0, '#90b8cc');
-      ctx.fillStyle = irisGrad;
-      ctx.beginPath();
-      ctx.ellipse(icx, icy, irx * 0.91, iry * 0.91, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = 'rgba(164, 226, 248, 0.62)';
-      ctx.beginPath();
-      ctx.ellipse(icx, icy + iry * 0.44, irx * 0.62, iry * 0.30, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Deep central pupil with subtle gaze parallax
-      const pcx = icx + gazeX * 0.22;
-      const pcy = icy + gazeY * 0.22 - 0.4;
-      const prx = irx * 0.42;
-      const pry = iry * 0.46;
-      ctx.fillStyle = 'rgba(10, 30, 74, 0.92)';
-      ctx.beginPath();
-      ctx.ellipse(pcx, pcy, prx, pry, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(4, 18, 52, 0.96)';
-      ctx.beginPath();
-      ctx.ellipse(pcx, pcy, prx * 0.52, pry * 0.52, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Soft upper-lash shadow across top of iris
-      ctx.fillStyle = 'rgba(18, 28, 64, 0.40)';
-      ctx.beginPath();
-      ctx.ellipse(icx, icy - iry * 0.72, irx * 0.95, iry * 0.48, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Glossy starlight catchlights
-      const hlX = icx + (e.side === -1 ? 0.6 : -0.3);
-      const hlY = icy - iry * 0.50;
-      ctx.fillStyle = 'rgba(244, 250, 255, 0.97)';
-      ctx.beginPath();
-      ctx.arc(hlX, hlY, 2.1, 0, Math.PI * 2);
-      ctx.fill();
-
-      const hl2X = icx + (e.side === -1 ? -3.4 : 3.4);
-      const hl2Y = icy + iry * 0.30;
-      ctx.fillStyle = 'rgba(235, 250, 255, 0.78)';
-      ctx.beginPath();
-      ctx.arc(hl2X, hl2Y, 0.85, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.restore();
-    }
-
-    // Re-composite exact center bangs & outer side hair ON TOP of eye sockets!
-    const bangs = this.ensureHairBangsCanvas(idleImg);
-    if (bangs) {
-      ctx.drawImage(bangs, 60, 105);
-    }
-
-    ctx.restore();
-  }
-
   /** Layer 1 (drawn BEFORE keyboard & mouse): waist-anchored whale tail + BigFish sprite + Live2D eyes + soft blush. */
   public renderBody(ctx: CanvasRenderingContext2D, now: number, layout: DaFeiYuLayout): void {
     const g = this.computeGeom(now, layout);
@@ -897,13 +674,13 @@ export class DaFeiYuRenderer {
       tailRoot.y,
       tipX,
       tipY,
-      g.pose ? 0 : this.tail.phase,
+      g.pose ? (g.pose.tailInFront ? 1 : 0) : this.tail.phase,
       g.pose ? Math.sin(now * 0.007) * 0.1 : this.tail.activeWag,
       layout.logicalW,
       'back',
     );
 
-    let exprKey: 'idle' | 'blink' | 'shy' | 'happy' = 'idle';
+    let exprKey: Expression = 'idle';
     if (layout.privacyMode) exprKey = 'blink';
     else if (this.feedingPhase === 'eat') exprKey = this.biteAt(now) > 0.52 ? 'happy' : 'idle';
     else if (g.pose) exprKey = g.pose.face;
@@ -914,7 +691,7 @@ export class DaFeiYuRenderer {
     const img = this.sprites[exprKey] || this.sprites.idle;
     if (img && img.complete && img.naturalWidth > 0) {
       ctx.save();
-      if (!this.isFeeding && !this.isPerforming) {
+      if (!this.isFeeding && !this.isPerforming && !g.pose?.resting) {
         ctx.beginPath();
         ctx.rect(0, 0, layout.logicalW, layout.kbCenterY - layout.kbHeight * 0.36);
         ctx.clip();
@@ -922,37 +699,33 @@ export class DaFeiYuRenderer {
       ctx.translate(g.charCenterX, g.pivotY);
       ctx.rotate(g.tilt);
       ctx.scale(g.scaleX, g.scaleY);
-      ctx.drawImage(img, -g.drawW * 0.5, -g.drawH + g.pivotOff, g.drawW, g.drawH);
+      const frame = this.face.render(img, exprKey,
+        g.pose ? g.pose.gazeX : this.eyeGazeX, g.pose ? g.pose.gazeY : this.eyeGazeY, now,
+        layout.privacyMode ? 0 : Math.max(g.pose?.mouthOpen ?? 0, this.feedingPhase === 'eat' ? 0.15 + this.biteAt(now) * 0.65 : 0),
+        layout.privacyMode ? 0 : g.pose?.mouthPucker ?? 0);
+      ctx.drawImage(frame, -g.drawW * 0.5, -g.drawH + g.pivotOff, g.drawW, g.drawH);
 
-      // Live2D eye gaze toward mouse/keyboard when eyes are open
-      if (exprKey === 'idle') {
-        ctx.save();
-        ctx.translate(-g.drawW * 0.5, -g.drawH + g.pivotOff);
-        ctx.scale(g.drawW / 224, g.drawH / 278);
-        this.renderLiveEyes(ctx, g.pose ? g.pose.gazeX : this.eyeGazeX, g.pose ? 0 : this.eyeGazeY, this.sprites.idle);
-        ctx.restore();
-      }
-
+      const blushLevel = Math.max(this.blushLevel, exprKey === 'shy' ? 0.65 : exprKey === 'happy' ? 0.45 : 0);
       // Soft natural watercolor cheek blush strictly BELOW her eyes
-      if (this.blushLevel > 0.08) {
+      if (blushLevel > 0.08) {
         const cheeks = [
           { x: (0.372 - 0.5) * g.drawW, y: 0.562 * g.drawH - g.drawH + g.pivotOff },
           { x: (0.616 - 0.5) * g.drawW, y: 0.562 * g.drawH - g.drawH + g.pivotOff },
         ];
         for (const ch of cheeks) {
-          const rX = 11.5 + this.blushLevel * 4.5;
-          const rY = 6.2 + this.blushLevel * 2.2;
+          const rX = 11.5 + blushLevel * 4.5;
+          const rY = 6.2 + blushLevel * 2.2;
           const grad = ctx.createRadialGradient(ch.x, ch.y, 1, ch.x, ch.y, rX);
-          grad.addColorStop(0, `rgba(255, 110, 148, ${(this.blushLevel * 0.46).toFixed(3)})`);
-          grad.addColorStop(0.55, `rgba(255, 138, 170, ${(this.blushLevel * 0.22).toFixed(3)})`);
+          grad.addColorStop(0, `rgba(255, 110, 148, ${(blushLevel * 0.46).toFixed(3)})`);
+          grad.addColorStop(0.55, `rgba(255, 138, 170, ${(blushLevel * 0.22).toFixed(3)})`);
           grad.addColorStop(1, 'rgba(255, 140, 170, 0)');
           ctx.fillStyle = grad;
           ctx.beginPath();
           ctx.ellipse(ch.x, ch.y, rX, rY, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          if (this.blushLevel > 0.52) {
-            const lineA = Math.min(1, (this.blushLevel - 0.52) / 0.40) * 0.36;
+          if (blushLevel > 0.52) {
+            const lineA = Math.min(1, (blushLevel - 0.52) / 0.40) * 0.36;
             ctx.strokeStyle = `rgba(235, 88, 132, ${lineA.toFixed(3)})`;
             ctx.lineWidth = 1.05;
             ctx.lineCap = 'round';
@@ -973,13 +746,6 @@ export class DaFeiYuRenderer {
   private drawMoodDetails(ctx: CanvasRenderingContext2D, g: ReturnType<DaFeiYuRenderer['computeGeom']>): void {
     const pose = g.pose!;
     ctx.save();
-    if (pose.yawn > 0.08) {
-      const mouth = g.spritePointToWorld(0.50, 0.572);
-      ctx.fillStyle = '#684151';
-      ctx.beginPath();
-      ctx.ellipse(mouth.x, mouth.y, 3 + pose.yawn * 4.5, 2 + pose.yawn * 5, g.tilt, 0, Math.PI * 2);
-      ctx.fill();
-    }
     if (pose.sleeping) {
       const anchor = g.spritePointToWorld(0.76, 0.28);
       for (let i = 0; i < 2; i++) {
@@ -991,7 +757,7 @@ export class DaFeiYuRenderer {
       }
     } else if (pose.eyesWide) {
       const anchor = g.spritePointToWorld(0.77, 0.29);
-      ctx.globalAlpha = 1 - pose.ms / 280;
+      ctx.globalAlpha = pose.surprise || Math.max(0, 1 - pose.ms / 280);
       ctx.strokeStyle = '#bcecff';
       ctx.lineWidth = 2.8;
       ctx.lineCap = 'round';
@@ -1020,7 +786,7 @@ export class DaFeiYuRenderer {
     const showBowl = !layout.privacyMode && !g.pose && this.bowlAmount > 0.025;
     const bite = this.biteAt(now);
     const bowl = g.spritePointToWorld(0.52, 0.712 - 0.022 * bite);
-    const mouth = g.spritePointToWorld(0.499, 0.55);
+    const mouth = g.spritePointToWorld(...DAFEIYU_MOUTH);
     const biteProgress = this.feedingPhase === 'eat'
       ? Math.min(1, Math.max(0, (now - this.feedingStartedAt) / 1120))
       : this.feedingPhase === 'return' ? 1 : 0;
@@ -1046,16 +812,17 @@ export class DaFeiYuRenderer {
 
     // 2) Only draw the arching front half & fluke of the whale tail in foreground while slapping a key,
     // keeping the waist root strictly behind her body & keyboard bezel!
-    if (!g.pose && this.tail.phase > 0.12) {
-      const tipX = tailRoot.x + this.tail.relX;
-      const tipY = tailRoot.y + this.tail.relY;
+    const playingWithTail = g.pose?.tailInFront;
+    if ((!g.pose && this.tail.phase > 0.12) || playingWithTail) {
+      const tipX = tailRoot.x + (g.pose ? 84 + g.pose.tailX : this.tail.relX);
+      const tipY = tailRoot.y + (g.pose ? -36 + g.pose.tailY : this.tail.relY);
       this.drawWhaleTail(
         ctx,
         tailRoot.x,
         tailRoot.y,
         tipX,
         tipY,
-        this.tail.phase,
+        g.pose ? 1 : this.tail.phase,
         this.tail.activeWag,
         layout.logicalW,
         'front',
@@ -1122,6 +889,10 @@ export class DaFeiYuRenderer {
       }
     }
 
+    if (g.pose?.tailContact) {
+      rTargetX += (tailRoot.x + 74 + g.pose.tailX - rTargetX) * g.pose.tailContact;
+      rTargetY += (tailRoot.y - 40 + g.pose.tailY - rTargetY) * g.pose.tailContact;
+    }
     const hLerp = 1 - Math.exp(-26 * dt);
     this.leftHand.x += (lTargetX - this.leftHand.x) * hLerp;
     this.leftHand.y += (lTargetY - this.leftHand.y) * hLerp;
@@ -1148,6 +919,7 @@ export class DaFeiYuRenderer {
       ctx.restore();
     }
     if (showBowl) this.drawRiceBowl(ctx, bowl.x, bowl.y, now, biteProgress, this.bowlAmount);
+    if (g.pose) this.drawDailyProps(ctx, g, layout);
 
     const maxMouseReach = layout.is108 ? 96 : 88;
     this.drawChubbyArm(
@@ -1181,6 +953,70 @@ export class DaFeiYuRenderer {
       ctx.globalAlpha = Math.max(0, p.life);
       ctx.font = '14px sans-serif';
       ctx.fillText(p.kind === 'heart' ? '💙' : '💧', p.x, p.y);
+      ctx.restore();
+    }
+  }
+
+  private drawDailyProps(ctx: CanvasRenderingContext2D, g: ReturnType<DaFeiYuRenderer['computeGeom']>, layout: DaFeiYuLayout): void {
+    const pose = g.pose!;
+    if (pose.phone > 0.001) {
+      const phone = g.spritePointToWorld(0.50, 0.94 - 0.24 * pose.phone);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, layout.logicalW, layout.kbCenterY - layout.kbHeight * 0.36);
+      ctx.clip();
+      ctx.globalAlpha = pose.phone;
+      ctx.translate(phone.x, phone.y);
+      ctx.rotate(g.tilt - 0.08);
+      ctx.scale(g.drawW / 262, g.drawW / 262);
+      ctx.fillStyle = '#182436';
+      ctx.strokeStyle = '#8dabc8';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(-18, -27, 36, 54, 5);
+      ctx.fill(); ctx.stroke();
+      const screen = ctx.createLinearGradient(0, -23, 0, 21);
+      screen.addColorStop(0, '#c1e7f1'); screen.addColorStop(1, '#86accb');
+      ctx.fillStyle = screen;
+      ctx.fillRect(-14, -21, 28, 42);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(-13, -17, 26, 36); ctx.clip();
+      const scroll = (pose.ms % 1500) / 1500 * 11;
+      for (let i = 0; i < 5; i++) {
+        const y = -15 + i * 11 - scroll;
+        ctx.fillStyle = i % 2 ? '#527c99' : '#ecf8ff';
+        ctx.beginPath(); ctx.roundRect(i % 2 ? -3 : -11, y, 15, 7, 2); ctx.fill();
+      }
+      ctx.restore();
+      ctx.strokeStyle = '#aec2d9'; ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.moveTo(-4, -24); ctx.lineTo(4, -24); ctx.stroke();
+      ctx.restore();
+    }
+    if (pose.bubble > 0 || pose.bubblePop > 0) {
+      const mouth = g.spritePointToWorld(...DAFEIYU_MOUTH);
+      const x = mouth.x + 24 + pose.bubbleLift * 22;
+      const y = mouth.y - 4 - pose.bubbleLift * 30;
+      ctx.save();
+      if (pose.bubble > 0) {
+        const radius = 2 + pose.bubble * 18;
+        const shine = ctx.createRadialGradient(x - radius * 0.4, y - radius * 0.4, 1, x, y, radius);
+        shine.addColorStop(0, '#d2f7ff66'); shine.addColorStop(1, '#65b9e318');
+        ctx.fillStyle = shine; ctx.strokeStyle = '#99e3f7'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = '#ecfdffcc'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x, y, radius * 0.67, Math.PI * 1.13, Math.PI * 1.57); ctx.stroke();
+      } else {
+        ctx.globalAlpha = pose.bubblePop;
+        ctx.strokeStyle = '#adf0ff'; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+        const radius = 18 + (1 - pose.bubblePop) * 17;
+        for (let i = 0; i < 8; i++) {
+          const angle = i * Math.PI / 4;
+          ctx.beginPath();
+          ctx.moveTo(x + Math.cos(angle) * radius * 0.7, y + Math.sin(angle) * radius * 0.7);
+          ctx.lineTo(x + Math.cos(angle) * (radius + 5), y + Math.sin(angle) * (radius + 5));
+          ctx.stroke();
+        }
+      }
       ctx.restore();
     }
   }
