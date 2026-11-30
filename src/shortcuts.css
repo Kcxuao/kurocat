@@ -7,3 +7,8 @@ html, body { margin:0; background:transparent; overflow:hidden; user-select:none
   border:1px solid #bfe580; color:#f0ffd9; background:#242f2a; font:600 11px system-ui; cursor:pointer; }
 .shortcut-pager[hidden] { display:none; }
 .shortcut-pager:hover { background:#405233; }
+
+.radial-scenes { position:absolute; z-index:5; display:flex; flex-direction:column; overflow:auto; border-radius:9px; background:#242731f2; }
+.radial-scenes[hidden] { display:none; }
+.radial-scenes button { flex:0 0 28px; width:100%; padding:0 7px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#eff3dc; background:transparent; border:0; cursor:pointer; font:600 12px system-ui; }
+.radial-scenes button:hover { color:#e7ffac; background:#ffffff20; }

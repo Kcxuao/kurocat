@@ -3,6 +3,14 @@
 #[cfg(windows)]
 mod ai_chat;
 #[cfg(windows)]
+mod quick_menu;
+#[cfg(windows)]
+mod config_backup;
+#[cfg(windows)]
+mod credentials;
+#[cfg(windows)]
+pub mod codex_work;
+#[cfg(windows)]
 mod feeding;
 #[cfg(windows)]
 mod mood;
@@ -407,13 +415,8 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
         save_settings(&s);
     }
     let _ = app.emit("kuro-settings", patch.clone());
-    if size_changed {
-        reposition_context_menu_if_open(&app);
-    }
     patch
 }
-
-const SIDE_MENU_LOGICAL_W: f64 = 266.0;
 
 /// Computes a non-overlapping physical position `(mx, my)` for the floating menu popover
 /// beside the cat window: prefers LEFT (since the cat defaults to bottom-right), then RIGHT,
@@ -500,48 +503,6 @@ fn current_pet_rect_and_monitor(app: &AppHandle) -> Option<((i32, i32, i32, i32)
     Some((pet_rect, work_area, sf))
 }
 
-fn side_menu_geometry(app: &AppHandle) -> Option<(i32, i32, f64, f64)> {
-    let (pet_rect, work_area, sf) = current_pet_rect_and_monitor(app)?;
-    let mon_logical_h = work_area.3 as f64 / sf.max(0.5);
-    let menu_logical_h = (mon_logical_h - 24.0).clamp(360.0, 648.0);
-    let mw = (SIDE_MENU_LOGICAL_W * sf).round() as i32;
-    let mh = (menu_logical_h * sf).round() as i32;
-    let gap = (10.0 * sf).round() as i32;
-    let pad = (10.0 * sf).round() as i32;
-    let (mx, my) = compute_side_menu_pos(pet_rect, work_area, (mw, mh), gap, pad);
-    Some((mx, my, SIDE_MENU_LOGICAL_W, menu_logical_h))
-}
-
-fn reposition_context_menu_if_open(app: &AppHandle) {
-    let Some(menu_win) = app.get_webview_window("menu") else {
-        return;
-    };
-    if !menu_win.is_visible().unwrap_or(false) {
-        return;
-    }
-    if let Some((mx, my, lw, lh)) = side_menu_geometry(app) {
-        let _ = menu_win.set_size(Size::Logical(LogicalSize::new(lw, lh)));
-        let _ = menu_win.set_position(PhysicalPosition::new(mx, my));
-    }
-}
-
-#[cfg(windows)]
-fn win_is_menu_still_focused(menu_win: &tauri::WebviewWindow) -> bool {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, IsChild};
-    let Ok(raw_hwnd) = menu_win.hwnd() else {
-        return false;
-    };
-    let menu_hwnd = raw_hwnd.0 as windows_sys::Win32::Foundation::HWND;
-    if menu_hwnd.is_null() {
-        return false;
-    }
-    let fg = unsafe { GetForegroundWindow() };
-    if fg.is_null() {
-        return false;
-    }
-    fg == menu_hwnd || unsafe { IsChild(menu_hwnd, fg) != 0 }
-}
-
 /// IMPORTANT: Must be `async fn` so Tauri executes it off the Windows UI main thread!
 /// Calling `WebviewWindowBuilder::build()` inside a synchronous `#[tauri::command]`
 /// deadlocks the Windows WebView2 / tao event loop (freezing right-click, left-drag, and tray exit).
@@ -549,9 +510,6 @@ fn win_is_menu_still_focused(menu_win: &tauri::WebviewWindow) -> bool {
 async fn open_context_menu(app: AppHandle) -> Result<(), String> {
     #[cfg(windows)]
     shortcuts::close(&app);
-    let Some((mx, my, lw, lh)) = side_menu_geometry(&app) else {
-        return Err("side_menu_geometry returned None".into());
-    };
 
     struct ResetFlag(Arc<AtomicBool>);
     impl Drop for ResetFlag {
@@ -576,24 +534,21 @@ async fn open_context_menu(app: AppHandle) -> Result<(), String> {
         if let Some(existing) = app.get_webview_window("menu") {
             existing
         } else {
-            #[cfg(windows)]
-            let use_transparent = !win_needs_win7_ulw();
-            #[cfg(not(windows))]
-            let use_transparent = true;
-
             let created = match tauri::WebviewWindowBuilder::new(
                 &app,
                 "menu",
                 tauri::WebviewUrl::App("menu.html".into()),
             )
-            .title("KuroCat Menu")
-            .inner_size(lw, lh)
-            .decorations(false)
-            .resizable(false)
-            .transparent(use_transparent)
-            .shadow(false)
-            .always_on_top(true)
-            .skip_taskbar(true)
+            .title("KuroCat 设置")
+            .inner_size(900.0, 700.0)
+            .min_inner_size(640.0, 460.0)
+            .center()
+            .decorations(true)
+            .resizable(true)
+            .transparent(false)
+            .shadow(true)
+            .always_on_top(false)
+            .skip_taskbar(false)
             .visible(false)
             // MUST match `tauri.conf.json` main window's `additionalBrowserArgs` identically;
             // otherwise Windows WebView2 rejects creating a 2nd window in the same userDataFolder
@@ -610,21 +565,8 @@ async fn open_context_menu(app: AppHandle) -> Result<(), String> {
 
             let app_ev = app.clone();
             created.on_window_event(move |event| match event {
-                tauri::WindowEvent::Focused(false) => {
-                    let state = app_ev.state::<AppState>();
-                    #[cfg(windows)]
-                    if app_ev.state::<shortcuts::State>().dialog.load(Ordering::Relaxed) { return; }
-                    let elapsed = state.menu_opened_at.lock().unwrap().elapsed();
-                    if elapsed >= Duration::from_millis(360) {
-                        if let Some(w) = app_ev.get_webview_window("menu") {
-                            #[cfg(windows)]
-                            if win_is_menu_still_focused(&w) {
-                                return;
-                            }
-                            let _ = w.hide();
-                        }
-                        state.menu_open.store(false, Ordering::Relaxed);
-                    }
+                tauri::WindowEvent::Focused(focused) => {
+                    app_ev.state::<AppState>().menu_open.store(*focused, Ordering::Relaxed);
                 }
                 tauri::WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
@@ -646,9 +588,7 @@ async fn open_context_menu(app: AppHandle) -> Result<(), String> {
     *state.menu_opened_at.lock().unwrap() = Instant::now();
     state.menu_open.store(true, Ordering::Relaxed);
 
-    let _ = menu_win.set_size(Size::Logical(LogicalSize::new(lw, lh)));
-    let _ = menu_win.set_position(PhysicalPosition::new(mx, my));
-    let _ = menu_win.set_always_on_top(true);
+    let _ = menu_win.unminimize();
     let _ = menu_win.show();
     let _ = menu_win.set_focus();
     let _ = app.emit("kuro-menu-opened", ());
@@ -1556,7 +1496,8 @@ fn win_wait_for_previous_pid_if_requested() {
             unsafe {
                 let handle = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
                 if !handle.is_null() {
-                    let _ = WaitForSingleObject(handle, 5000);
+                    let wait_ms = if std::env::args().any(|a| a == "--restore-config") { u32::MAX } else { 5000 };
+                    let _ = WaitForSingleObject(handle, wait_ms);
                     let _ = CloseHandle(handle);
                 }
             }
@@ -1915,7 +1856,12 @@ fn start_hit_test_loop(
                 && ai_chat::bubble_visible(&app);
             #[cfg(not(windows))]
             let over_ai_bubble = false;
-            let should_ignore = if is_drag || over_banner || over_tail_picker || over_ai_bubble || over_file_drop {
+            #[cfg(windows)]
+            let over_handoff = !effective_locked && inside && ry * win_log_h <= 36.0
+                && rx * win_log_w >= (win_log_w - 180.0).max(0.0) && codex_work::has_attention(&app);
+            #[cfg(not(windows))]
+            let over_handoff = false;
+            let should_ignore = if is_drag || over_banner || over_tail_picker || over_ai_bubble || over_file_drop || over_handoff {
                 false
             } else if effective_locked {
                 true
@@ -2292,6 +2238,14 @@ pub fn run() {
     {
         win_wait_for_previous_pid_if_requested();
         win_configure_local_webview2_runtime();
+        if let Err(error) = config_backup::apply_pending(&config::app_data_dir()) {
+            use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+            let message: Vec<u16> = format!("配置恢复未完成：{error}\n本机旧配置保存在配置目录的 config-before-import.json。")
+                .encode_utf16().chain(Some(0)).collect();
+            let title: Vec<u16> = "KuroCat 配置恢复".encode_utf16().chain(Some(0)).collect();
+            unsafe { MessageBoxW(std::ptr::null_mut(), message.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR); }
+            return;
+        }
     }
     #[cfg(target_os = "linux")]
     {
@@ -2323,7 +2277,7 @@ pub fn run() {
 
     let builder = tauri::Builder::default();
     #[cfg(windows)]
-    let builder = builder.manage(shortcuts::State::default()).manage(ai_chat::State::default()).manage(feeding::State::default()).manage(mood::State::default());
+    let builder = builder.manage(shortcuts::State::default()).manage(ai_chat::State::default()).manage(feeding::State::default()).manage(mood::State::default()).manage(codex_work::State::default()).manage(config_backup::State::default());
     builder
         .manage(AppState {
             settings: settings_arc,
@@ -2432,6 +2386,7 @@ pub fn run() {
             #[cfg(windows)]
             feeding::start(handle.clone());
             mood::start(handle.clone());
+            codex_work::start(handle.clone());
             input_hook::start_global_hooks(handle.clone());
             privacy::start_password_privacy_watcher(
                 handle.clone(),
@@ -2519,6 +2474,22 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             #[cfg(windows)]
+            config_backup::export_config,
+            #[cfg(windows)]
+            config_backup::preview_config_file,
+            #[cfg(windows)]
+            config_backup::restore_config,
+            #[cfg(windows)]
+            config_backup::get_webdav,
+            #[cfg(windows)]
+            config_backup::save_webdav,
+            #[cfg(windows)]
+            config_backup::test_webdav,
+            #[cfg(windows)]
+            config_backup::webdav_upload,
+            #[cfg(windows)]
+            config_backup::webdav_download,
+            #[cfg(windows)]
             ai_chat::open_ai_menu,
             #[cfg(windows)]
             feeding::open_feeding,
@@ -2530,6 +2501,16 @@ pub fn run() {
             feeding::set_glutton_mode,
             #[cfg(windows)]
             mood::get_mood,
+            #[cfg(windows)]
+            codex_work::get_work_mode,
+            #[cfg(windows)]
+            codex_work::set_work_mode,
+            #[cfg(windows)]
+            codex_work::open_codex_handoff,
+            #[cfg(windows)]
+            codex_work::clear_codex_handoff,
+            #[cfg(windows)]
+            codex_work::open_codex_desktop,
             #[cfg(windows)]
             mood::set_mood_quiet,
             #[cfg(windows)]
@@ -2559,6 +2540,10 @@ pub fn run() {
             #[cfg(windows)]
             shortcuts::save_shortcuts,
             #[cfg(windows)]
+            shortcuts::edit_shortcut_scene,
+            #[cfg(windows)]
+            shortcuts::shortcut_scene_picker,
+            #[cfg(windows)]
             shortcuts::pick_shortcut_target,
             #[cfg(windows)]
             shortcuts::pick_shortcut_icon,
@@ -2582,6 +2567,14 @@ pub fn run() {
             get_app_version,
             update_settings,
             open_context_menu,
+            #[cfg(windows)]
+            quick_menu::open_quick_menu,
+            #[cfg(windows)]
+            quick_menu::get_quick_menu,
+            #[cfg(windows)]
+            quick_menu::close_quick_menu,
+            #[cfg(windows)]
+            quick_menu::quick_menu_action,
             close_context_menu,
             open_tail_picker_from_menu,
             preview_scale,
@@ -2743,6 +2736,7 @@ mod windows_zorder_tests {
     }
 }
 }
+
 
 #[cfg(test)]
 mod side_menu_layout_tests {

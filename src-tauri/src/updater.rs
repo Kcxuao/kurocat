@@ -413,6 +413,7 @@ pub(crate) mod winhttp_client {
         WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest,
         WinHttpQueryDataAvailable, WinHttpQueryHeaders, WinHttpQueryOption, WinHttpReadData,
         WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts,
+        WinHttpSetCredentials, WINHTTP_AUTH_TARGET_SERVER, WINHTTP_AUTH_SCHEME_BASIC,
         WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
         WINHTTP_FLAG_SECURE, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2,
         WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3, WINHTTP_OPTION_REDIRECT_POLICY,
@@ -447,12 +448,14 @@ pub(crate) mod winhttp_client {
         on_chunk: impl FnMut(&[u8]) -> Result<(), String>,
     ) -> Result<(), String> {
         request_stream(
+            "GET",
             url,
             user_agent,
             extra_headers,
             None,
             receive_timeout_ms,
             on_chunk,
+            None,
             None,
         )
     }
@@ -464,6 +467,7 @@ pub(crate) mod winhttp_client {
         on_chunk: impl FnMut(&[u8]) -> Result<(), String>,
     ) -> Result<(), String> {
         request_stream(
+            "POST",
             url,
             "KuroCat AI",
             Some(headers),
@@ -471,12 +475,32 @@ pub(crate) mod winhttp_client {
             30_000,
             on_chunk,
             None,
+            None,
         )
+    }
+
+    pub(crate) fn webdav_stream(
+        method: &str,
+        url: &str,
+        username: &str,
+        password: &str,
+        body: Option<&[u8]>,
+        on_chunk: impl FnMut(&[u8]) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let headers = if method == "PROPFIND" {
+            "Depth: 0\r\nAccept: application/xml\r\n"
+        } else if method == "MKCOL" || method == "DELETE" {
+            "Accept: */*\r\n"
+        } else {
+            "Content-Type: application/json\r\nAccept: application/json\r\n"
+        };
+        request_stream(method, url, "KuroCat WebDAV", Some(headers), body, 15_000, on_chunk, None, Some((username, password)))
     }
 
     pub(super) fn final_url(url: &str) -> Result<String, String> {
         let mut result = String::new();
         request_stream(
+            "GET",
             url,
             "KuroCat",
             None,
@@ -484,11 +508,13 @@ pub(crate) mod winhttp_client {
             12_000,
             |_| Ok(()),
             Some(&mut result),
+            None,
         )?;
         Ok(result)
     }
 
     fn request_stream(
+        method: &str,
         url: &str,
         user_agent: &str,
         extra_headers: Option<&str>,
@@ -496,6 +522,7 @@ pub(crate) mod winhttp_client {
         receive_timeout_ms: i32,
         mut on_chunk: impl FnMut(&[u8]) -> Result<(), String>,
         resolved_url: Option<&mut String>,
+        credentials: Option<(&str, &str)>,
     ) -> Result<(), String> {
         let (is_https, host, port, path) = parse_http_url(url)?;
         let ua_w = to_wide(user_agent);
@@ -557,7 +584,7 @@ pub(crate) mod winhttp_client {
         }
         let connect = Handle(connect_raw);
 
-        let verb_w = to_wide(if body.is_some() { "POST" } else { "GET" });
+        let verb_w = to_wide(method);
         let path_w = to_wide(&path);
         let flags = if is_https { WINHTTP_FLAG_SECURE } else { 0 };
         let req_raw = unsafe {
@@ -577,14 +604,22 @@ pub(crate) mod winhttp_client {
         }
         let request = Handle(req_raw);
 
+        if let Some((username, password)) = credentials {
+            let username = to_wide(username);
+            let password = to_wide(password);
+            if unsafe { WinHttpSetCredentials(request.0, WINHTTP_AUTH_TARGET_SERVER, WINHTTP_AUTH_SCHEME_BASIC, username.as_ptr(), password.as_ptr(), null_mut()) } == 0 {
+                return Err("无法设置 WebDAV 身份验证。".into());
+            }
+        }
+
         let headers_w = extra_headers.map(to_wide);
         let (hdr_ptr, hdr_len) = match &headers_w {
             Some(buf) => (buf.as_ptr(), (buf.len().saturating_sub(1)) as u32),
             None => (null(), 0),
         };
 
-        let (body_ptr, body_len) = if let Some(body) = body {
-            // A provider cannot forward the configured bearer token to another host.
+        // Authenticated requests must never forward credentials through a redirect.
+        if body.is_some() || credentials.is_some() {
             let policy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
             if unsafe {
                 WinHttpSetOption(
@@ -595,8 +630,10 @@ pub(crate) mod winhttp_client {
                 )
             } == 0
             {
-                return Err("无法关闭模型接口重定向。".into());
+                return Err("无法关闭身份验证请求的重定向。".into());
             }
+        }
+        let (body_ptr, body_len) = if let Some(body) = body {
             (body.as_ptr().cast(), body.len() as u32)
         } else {
             (null(), 0)

@@ -29,6 +29,7 @@ let recentError = "";
 function render(mood: Mood) {
   current = mood;
   tab.hidden = false;
+  document.getElementById('mood-feature')!.hidden = false;
   tab.parentElement?.classList.add('has-mood-tab');
   status.textContent = `${labels[mood.tier]}${mood.bored ? ' · 无聊' : ''}`;
   score.value = mood.score;

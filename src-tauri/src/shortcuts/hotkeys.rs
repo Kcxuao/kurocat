@@ -90,7 +90,7 @@ impl Registry {
             if store.config.hotkeys_enabled {
                 // Explicit custom bindings take priority when reordering creates a collision.
                 for custom in [true, false] {
-                    for (index, item) in store.config.items.iter().enumerate() {
+                    for (index, item) in store.config.active_items().iter().enumerate() {
                         if item.hotkey.is_some() != custom {
                             continue;
                         }
@@ -171,7 +171,7 @@ impl Registry {
             [true, false].into_iter().find_map(|custom| {
                 store
                     .config
-                    .items
+                    .active_items()
                     .iter()
                     .enumerate()
                     .find(|(index, item)| {

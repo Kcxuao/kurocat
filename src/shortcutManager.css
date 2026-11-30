@@ -27,3 +27,6 @@
 .shortcut-hotkey select { background: #252934; color: #eaf2ff; border: 1px solid #ffffff30; border-radius: 4px; padding: 3px; font: inherit; }
 .shortcut-animation { margin-top: 12px; padding-top: 8px; border-top: 1px solid #ffffff25; font-size: 12px; }
 .shortcut-animation .shortcut-effect-row { margin-top: 8px; }
+
+.shortcut-scenes { display:grid; gap:6px; margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid #ffffff20; }
+.shortcut-scenes input, .shortcut-scenes select { min-width:0; width:100%; background:#252934; color:inherit; border:1px solid #ffffff30; border-radius:6px; padding:5px; }

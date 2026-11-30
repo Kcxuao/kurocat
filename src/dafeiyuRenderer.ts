@@ -69,6 +69,17 @@ export class DaFeiYuRenderer {
   private feedingStartedAt = 0;
   private bowlAmount = 0;
   private motion: MoodMotion = 'stop';
+  private codexWorking = false;
+  private codexApprovalAt: number | null = null;
+  private codexDoneAt: number | null = null;
+  private codexWorkingAt = 0;
+
+  public setCodexMotion(working: boolean, done: boolean, approval: boolean, now: number): void {
+    this.codexApprovalAt = approval ? this.codexApprovalAt ?? now : null;
+    if (working && !this.codexWorking) this.codexWorkingAt = now;
+    this.codexWorking = working;
+    this.codexDoneAt = done ? now : null;
+  }
   private motionAt = 0;
   private boredAt: number | null = null;
   private wake: { at: number; from: ReturnType<typeof sampleDaFeiYuMotion> } | null = null;
@@ -98,6 +109,13 @@ export class DaFeiYuRenderer {
   private motionPose(now: number, layout: DaFeiYuLayout) {
     if (layout.privacyMode || this.isFeeding) return null;
     if (this.motion !== 'stop') return sampleDaFeiYuMotion(this.motion, Math.max(0, now - this.motionAt));
+    if (this.codexApprovalAt !== null && now - this.codexApprovalAt < 1850) {
+      return sampleDaFeiYuMotion('codex-approval', now - this.codexApprovalAt);
+    }
+    if (this.codexWorking) return sampleDaFeiYuMotion('codex-work', Math.max(0, now - this.codexWorkingAt));
+    if (this.codexDoneAt !== null && now - this.codexDoneAt < 1350) {
+      return sampleDaFeiYuMotion('codex-done', Math.max(0, now - this.codexDoneAt));
+    }
     if (this.boredAt !== null) return sampleDaFeiYuMotion('doze', Math.max(0, now - this.boredAt));
     if (!this.wake) return null;
     const ms = Math.max(0, now - this.wake.at);
@@ -1073,6 +1091,23 @@ export class DaFeiYuRenderer {
     this.leftHand.squash *= Math.exp(-14 * dt);
     this.rightHand.squash *= Math.exp(-14 * dt);
 
+    if (g.pose?.holdingSign) {
+      const sign = g.spritePointToWorld(0.5, 0.69);
+      ctx.save();
+      ctx.font = 'bold 12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#42321f';
+      ctx.strokeStyle = '#ffcc83';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(sign.x - 29, sign.y - 14, 58, 28, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffda9d';
+      ctx.fillText('等你确认', sign.x, sign.y);
+      ctx.restore();
+    }
     if (showBowl) this.drawRiceBowl(ctx, bowl.x, bowl.y, now, biteProgress, this.bowlAmount);
 
     const maxMouseReach = layout.is108 ? 96 : 88;

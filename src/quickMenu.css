@@ -1,0 +1,39 @@
+:root { color-scheme: dark; font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif; color: #dde5ef; background: transparent; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 10px; height: 100vh; overflow: hidden; user-select: none; }
+.quick-card { border-radius: 15px; padding: 8px; background: #181f29fa; border: 1px solid #ffffff14; box-shadow: 0 5px 15px #0005; max-height: 100%; overflow-y: auto; }
+.quick-brand { display: flex; align-items: center; gap: 9px; padding: 9px 8px 17px; margin-bottom: 4px; border-bottom: 1px solid #ffffff0b; }
+.pet-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: #c9e8ad; color: #2b3d22; font-weight: 800; font-size: 21px; }
+.quick-brand strong { font-size: 13px; font-weight: 650; letter-spacing: .3px; }
+.quick-brand div > span { display: flex; align-items: center; gap: 4px; color: #7f8d9f; font-size: 10px; margin-top: 3px; }
+.quick-brand i { width: 4px; height: 4px; border-radius: 50%; background: #a8ce8f; }
+.quick-caption { margin-left: auto; color: #617084; font-size: 10px; }
+button, summary { -webkit-tap-highlight-color: transparent; }
+.quick-actions > button, .scene-chooser > summary, footer button { width: 100%; display: flex; align-items: center; gap: 11px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; border-radius: 9px; padding: 9px 8px; font-family: inherit; font-size: 12px; transition: background .13s ease, color .13s ease; }
+.quick-actions > button:hover, .scene-chooser > summary:hover, footer button:hover { background: #ffffff07; color: #f5f8fc; }
+.quick-actions small { display: block; margin-top: 3px; font-size: 10px; color: #6e7e93; }
+.action-icon { display: grid; place-items: center; flex-shrink: 0; width: 31px; height: 31px; border-radius: 9px; background: #b9dca310; color: #b9dca3; }
+.action-icon.amber { color: #d5b58b; background: #d5b58b10; }
+.action-icon.blue { color: #96b8d7; background: #96b8d710; }
+.action-icon.lavender { color: #b4a5d2; background: #b4a5d210; }
+svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.row-arrow { margin-left: auto; color: #69788a; font-size: 17px; }
+.scene-chooser { position: relative; }
+.scene-chooser > summary { list-style: none; }
+.scene-chooser > summary::-webkit-details-marker { display: none; }
+.scene-chooser[open] > summary { background: #ffffff05; }
+.scene-list { padding: 3px 4px 5px 49px; max-height: 112px; overflow-y: auto; }
+.scene-list button { width: 100%; display: flex; justify-content: space-between; padding: 7px 8px; margin: 2px 0; border: 0; border-radius: 6px; background: transparent; color: #92a2b8; font: 11px "Segoe UI", "Microsoft YaHei UI", sans-serif; text-align: left; cursor: pointer; }
+.scene-list button:hover { background: #ffffff08; }
+.scene-list button[aria-pressed="true"] { color: #c5dfb2; background: #b9dca30b; }
+footer { margin-top: 6px; padding-top: 5px; border-top: 1px solid #ffffff0b; }
+footer button { padding: 10px 12px; gap: 15px; font-size: 12px; color: #a6b4c7; }
+footer button.quit { color: #917b80; }
+footer button.quit:hover { background: #bc78780b; color: #d59fa3; }
+button:focus-visible, summary:focus-visible { outline: 2px solid #b9dca3; outline-offset: -2px; }
+button:disabled { opacity: .5; cursor: wait; }
+#quick-status { color: #e0b495; font-size: 11px; padding: 0 8px; overflow-wrap: anywhere; }
+#quick-status:empty { display: none; }
+::-webkit-scrollbar { width: 3px; }
+::-webkit-scrollbar-thumb { background: #ffffff1a; border-radius: 4px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

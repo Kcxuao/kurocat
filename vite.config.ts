@@ -10,6 +10,7 @@ export default defineConfig({
       input: {
         main: path.resolve(__dirname, 'index.html'),
         menu: path.resolve(__dirname, 'menu.html'),
+        quickMenu: path.resolve(__dirname, 'quick-menu.html'),
         aiChat: path.resolve(__dirname, 'ai-chat.html'),
         feeding: path.resolve(__dirname, 'feeding.html'),
         moodEffect: path.resolve(__dirname, 'mood-effect.html'),

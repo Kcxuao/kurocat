@@ -1,5 +1,9 @@
 import './style.css';
 import './moodMenu';
+import './codexWorkMenu';
+import './configBackup';
+import './settings.css';
+import { setupAiSettings } from './aiSettings';
 import { setupShortcutManager } from './shortcutManager';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -51,7 +55,7 @@ interface UpdateProgressEvent {
   info?: UpdateInfo | null;
 }
 
-type MenuTabId = 'appearance' | 'system' | 'shortcuts' | 'mood';
+type MenuTabId = 'appearance' | 'system' | 'shortcuts' | 'mood' | 'ai' | 'work' | 'backup';
 
 const isMacPlatform = (): boolean =>
   /Mac/i.test(navigator.platform) || /Macintosh/i.test(navigator.userAgent);
@@ -111,6 +115,7 @@ function switchTab(nextTab: MenuTabId): void {
     const isActive = btn.dataset.tab === activeTab;
     btn.classList.toggle('active', isActive);
     btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    btn.tabIndex = isActive ? 0 : -1;
   });
   document.querySelectorAll<HTMLElement>('[data-tab-panel]').forEach((panel) => {
     panel.classList.toggle('hidden', panel.dataset.tabPanel !== activeTab);
@@ -172,7 +177,12 @@ function renderBreedPills(): void {
 function syncUI(): void {
   const setCheck = (id: string, on: boolean) => {
     const el = document.getElementById(id);
-    if (el) el.textContent = on ? '✓' : '';
+    if (el) {
+      el.textContent = on ? '✓' : '';
+      const toggle = el.closest<HTMLButtonElement>('button');
+      toggle?.setAttribute('role', 'switch');
+      toggle?.setAttribute('aria-checked', String(on));
+    }
   };
 
   setCheck('chk-privacy', settings.privacyPasswordGuard !== false);
@@ -188,6 +198,8 @@ function syncUI(): void {
   if (btnObsHideEl) {
     btnObsHideEl.classList.toggle('hidden', !settings.obsEnabled);
   }
+  document.getElementById('btn-copy-obs')?.classList.toggle('hidden', !settings.obsEnabled);
+  document.getElementById('btn-copy-mcp')?.classList.toggle('hidden', !settings.mcpEnabled);
   const obsHint = document.getElementById('obs-copy-hint');
   if (obsHint && !obsHint.classList.contains('copied')) {
     obsHint.textContent = settings.obsEnabled ? `:${settings.obsPort || 27421}` : '免抠像';
@@ -266,9 +278,11 @@ function syncUI(): void {
 }
 
 async function applySettingsPatch(patch: Partial<AppSettings>): Promise<void> {
+  const previous = settings;
   settings = { ...settings, ...patch };
   syncUI();
-  settings = await invoke<AppSettings>('update_settings', { patch: settings });
+  try { settings = await invoke<AppSettings>('update_settings', { patch: settings }); }
+  catch (error) { settings = previous; document.getElementById('settings-status')!.textContent = String(error); }
   syncUI();
 }
 
@@ -351,7 +365,7 @@ async function createDesktopShortcut(): Promise<void> {
 
 async function triggerManualUpdateCheck(): Promise<void> {
   if (updateBusy) return;
-  // If we already know an update is available, clicking immediately installs (or opens release page).
+  // A known downloadable update is installed from the application.
   if (cachedUpdateInfo?.hasUpdate) {
     if (cachedUpdateInfo.downloadUrl) {
       updateBusy = true;
@@ -359,13 +373,14 @@ async function triggerManualUpdateCheck(): Promise<void> {
       closeMenu();
       try {
         await invoke('install_update', { info: cachedUpdateInfo });
-      } catch {
+      } catch (error) {
         updateBusy = false;
-        renderFooterUpdateState();
+        document.getElementById('settings-status')!.textContent = `更新下载失败：${String(error)}`;
+        renderFooterUpdateState('下载失败，点击重试', true);
       }
       return;
     }
-    if (cachedUpdateInfo.releaseUrl) {
+    if (cachedUpdateInfo.releaseUrl && !['windows-nsis', 'windows-portable'].includes(cachedUpdateInfo.installKind)) {
       void invoke('open_release_page', { url: cachedUpdateInfo.releaseUrl });
       closeMenu();
       return;
@@ -387,12 +402,10 @@ async function triggerManualUpdateCheck(): Promise<void> {
         renderFooterUpdateState();
       }, 2200);
     }
-  } catch {
+  } catch (error) {
     updateBusy = false;
     renderFooterUpdateState('检查失败，点此重试', false);
-    setTimeout(() => {
-      renderFooterUpdateState();
-    }, 2200);
+    document.getElementById('settings-status')!.textContent = `无法连接更新服务：${String(error)}`;
   }
 }
 
@@ -438,8 +451,19 @@ async function bootstrap(): Promise<void> {
   document.getElementById('btn-close-menu')?.addEventListener('click', () => closeMenu());
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeMenu();
+    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) closeMenu();
   });
+  document.querySelector('[role="tablist"]')?.addEventListener('keydown', event => {
+    const e = event as KeyboardEvent;
+    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+    const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-tab]')].filter(tab => !tab.hidden);
+    const index = tabs.indexOf(document.activeElement as HTMLButtonElement);
+    if (index < 0) return;
+    e.preventDefault();
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (index + (e.key === 'ArrowDown' ? 1 : -1) + tabs.length) % tabs.length;
+    tabs[next].click(); tabs[next].focus();
+  });
+  await listen<string>('kuro-settings-error', ({ payload }) => { document.getElementById('settings-status')!.textContent = payload; });
 
   if (scaleSliderEl) {
     scaleSliderEl.addEventListener('pointerdown', () => {
@@ -475,7 +499,7 @@ async function bootstrap(): Promise<void> {
     const tabBtn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tab]');
     if (tabBtn) {
       const t = tabBtn.dataset.tab;
-      if (t === 'appearance' || t === 'system' || t === 'shortcuts' || t === 'mood') {
+      if (t === 'appearance' || t === 'system' || t === 'shortcuts' || t === 'mood' || t === 'ai' || t === 'work' || t === 'backup') {
         switchTab(t);
       }
       return;
@@ -548,7 +572,6 @@ async function bootstrap(): Promise<void> {
         break;
       case 'toggle-lock':
         void applySettingsPatch({ clickThroughLocked: !settings.clickThroughLocked });
-        closeMenu();
         break;
       case 'toggle-sound':
         void applySettingsPatch({ soundEnabled: !settings.soundEnabled });
@@ -572,9 +595,6 @@ async function bootstrap(): Promise<void> {
         break;
       case 'toggle-obs-hide':
         void applySettingsPatch({ obsHidePet: !settings.obsHidePet });
-        if (!settings.obsHidePet) {
-          closeMenu();
-        }
         break;
       case 'toggle-mcp':
         void applySettingsPatch({ mcpEnabled: !settings.mcpEnabled });
@@ -590,7 +610,6 @@ async function bootstrap(): Promise<void> {
         break;
       case 'reset-pos':
         void invoke('reset_position');
-        closeMenu();
         break;
       case 'check-update':
         void triggerManualUpdateCheck();
@@ -661,11 +680,16 @@ void invoke<boolean>('is_win7_ulw_mode').then(legacy => {
   const feeding = document.getElementById('btn-feeding-menu');
   if (feeding) {
     feeding.hidden = false;
+    document.getElementById('feeding-feature')!.hidden = false;
     feeding.addEventListener('click', () => {
       void invoke('open_feeding').catch(error => window.alert(String(error)));
     });
   }
-  entry.parentElement?.classList.add('has-ai-menu');
+  document.getElementById('ai-tab')!.hidden = false;
+  document.getElementById('work-tab')!.hidden = false;
+  document.getElementById('backup-tab')!.hidden = false;
+  const aiConfig = setupAiSettings();
+  void aiConfig.refresh().catch(error => { document.getElementById('ai-settings-status')!.textContent = String(error); });
   entry.addEventListener('click', () => {
     void invoke('open_ai_menu').catch(error => window.alert(String(error)));
   });

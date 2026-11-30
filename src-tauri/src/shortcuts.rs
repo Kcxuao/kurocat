@@ -35,15 +35,76 @@ pub enum Effect {
     Comic,
 }
 
+const DEFAULT_SCENE: &str = "daily";
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Scene {
+    id: String,
+    name: String,
+    items: Vec<Shortcut>,
+}
+
+#[derive(Clone, Serialize)]
+struct SceneInfo {
+    id: String,
+    name: String,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Config {
     version: u8,
     #[serde(default)]
     effect: Effect,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     items: Vec<Shortcut>,
+    #[serde(default)]
+    scenes: Vec<Scene>,
+    #[serde(default)]
+    active_scene: String,
     #[serde(default = "default_hotkeys_enabled")]
     hotkeys_enabled: bool,
 }
+impl Config {
+    pub(crate) fn migrate(mut self) -> Result<Self, String> {
+        if self.version == 1 {
+            self.version = 2;
+            self.active_scene = DEFAULT_SCENE.into();
+            self.scenes = vec![Scene {
+                id: DEFAULT_SCENE.into(),
+                name: "日常".into(),
+                items: std::mem::take(&mut self.items),
+            }];
+        }
+        if self.version != 2
+            || !self
+                .scenes
+                .iter()
+                .any(|scene| scene.id == self.active_scene)
+        {
+            return Err("快捷场景格式无效".into());
+        }
+        let mut ids = HashSet::new();
+        let mut items = HashSet::new();
+        for scene in &self.scenes {
+            if scene.id.is_empty() || !ids.insert(&scene.id) {
+                return Err("快捷场景 ID 无效或重复".into());
+            }
+            validate(&scene.items, &scene.items)?;
+            if scene.items.iter().any(|item| !items.insert(&item.id)) {
+                return Err("场景入口 ID 重复".into());
+            }
+        }
+        Ok(self)
+    }
+
+    fn active_items(&self) -> &[Shortcut] {
+        self.scenes
+            .iter()
+            .find(|scene| scene.id == self.active_scene)
+            .map_or(&[], |scene| scene.items.as_slice())
+    }
+}
+
 fn default_hotkeys_enabled() -> bool {
     true
 }
@@ -53,6 +114,9 @@ fn default_hotkeys_enabled() -> bool {
 pub struct View {
     effect: Effect,
     items: Vec<Shortcut>,
+    scenes: Vec<SceneInfo>,
+    active_scene: String,
+    editing_scene: String,
     icons: HashMap<String, Vec<u8>>,
     hotkeys_enabled: bool,
     hotkey_status: HashMap<String, hotkeys::Status>,
@@ -76,16 +140,21 @@ impl Default for State {
     fn default() -> Self {
         let loaded = std::fs::read(path())
             .map_err(|e| e.to_string())
-            .and_then(|s| serde_json::from_slice::<Config>(&s).map_err(|e| e.to_string()));
+            .and_then(|s| serde_json::from_slice::<Config>(&s).map_err(|e| e.to_string()))
+            .and_then(Config::migrate);
         let (config, error) = match loaded {
-            Ok(c) if c.version == 1 && validate(&c.items, &c.items).is_ok() => (c, None),
+            Ok(c) => (c, None),
             _ if !path().exists() => (
                 Config {
                     version: 1,
                     effect: Effect::default(),
                     items: vec![],
+                    scenes: vec![],
+                    active_scene: String::new(),
                     hotkeys_enabled: true,
-                },
+                }
+                .migrate()
+                .unwrap(),
                 None,
             ),
             _ => (
@@ -93,8 +162,12 @@ impl Default for State {
                     version: 1,
                     effect: Effect::default(),
                     items: vec![],
+                    scenes: vec![],
+                    active_scene: String::new(),
                     hotkeys_enabled: true,
-                },
+                }
+                .migrate()
+                .unwrap(),
                 Some("快捷配置无法读取，请修复 shortcuts.json 后重启；原文件未覆盖".into()),
             ),
         };
@@ -184,17 +257,41 @@ fn authorize(window: &tauri::WebviewWindow, edit: bool) -> Result<(), String> {
 pub async fn get_shortcuts(
     window: tauri::WebviewWindow,
     app: tauri::AppHandle,
+    scene_id: Option<String>,
 ) -> Result<View, String> {
     authorize(&window, false)?;
+    let editing = window.label() == "menu";
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<State>();
-        let (items, error, effect, hotkeys_enabled) = {
+        let (items, error, effect, hotkeys_enabled, scenes, active_scene, editing_scene) = {
             let s = state.store.lock().unwrap();
+            let config = &s.config;
+            let scene = config
+                .scenes
+                .iter()
+                .find(|scene| editing && scene_id.as_deref() == Some(&scene.id))
+                .or_else(|| {
+                    config
+                        .scenes
+                        .iter()
+                        .find(|scene| scene.id == config.active_scene)
+                })
+                .unwrap();
             (
-                s.config.items.clone(),
+                scene.items.clone(),
                 s.error.clone(),
-                s.config.effect,
-                s.config.hotkeys_enabled,
+                config.effect,
+                config.hotkeys_enabled,
+                config
+                    .scenes
+                    .iter()
+                    .map(|scene| SceneInfo {
+                        id: scene.id.clone(),
+                        name: scene.name.clone(),
+                    })
+                    .collect(),
+                config.active_scene.clone(),
+                scene.id.clone(),
             )
         };
         let mut icons = HashMap::new();
@@ -228,10 +325,17 @@ pub async fn get_shortcuts(
                 icons.insert(i.id.clone(), rgba);
             }
         }
-        let hotkey_status = state.hotkey_status.lock().unwrap().clone();
+        let hotkey_status = if editing_scene == active_scene {
+            state.hotkey_status.lock().unwrap().clone()
+        } else {
+            HashMap::new()
+        };
         View {
             effect,
             items,
+            scenes,
+            active_scene,
+            editing_scene,
             icons,
             hotkeys_enabled,
             hotkey_status,
@@ -245,6 +349,7 @@ pub async fn get_shortcuts(
 pub fn save_shortcuts(
     window: tauri::WebviewWindow,
     app: tauri::AppHandle,
+    scene_id: String,
     mut items: Vec<Shortcut>,
     hotkeys_enabled: Option<bool>,
 ) -> Result<(), String> {
@@ -257,13 +362,16 @@ pub fn save_shortcuts(
     for i in &mut items {
         i.name = i.name.trim().into();
     }
-    validate(&items, &s.config.items)?;
-    let next = Config {
-        version: 1,
-        items,
-        effect: s.config.effect,
-        hotkeys_enabled: hotkeys_enabled.unwrap_or(s.config.hotkeys_enabled),
-    };
+    let mut next = s.config.clone();
+    let scene = next
+        .scenes
+        .iter_mut()
+        .find(|scene| scene.id == scene_id)
+        .ok_or("场景已删除")?;
+    validate(&items, &scene.items)?;
+    scene.items = items;
+    next.hotkeys_enabled = hotkeys_enabled.unwrap_or(next.hotkeys_enabled);
+    let next = next.migrate()?;
     write_config(&path(), &next)?;
     s.config = next;
     s.icons.retain(|p, _| Path::new(p).exists());
@@ -273,6 +381,113 @@ pub fn save_shortcuts(
     let _ = app.emit("kuro-shortcuts-changed", ());
     Ok(())
 }
+#[tauri::command]
+pub fn edit_shortcut_scene(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    action: String,
+    scene_id: String,
+    name: Option<String>,
+    source: Option<String>,
+) -> Result<(), String> {
+    authorize(&window, action != "activate")?;
+    edit_scene(app, action, scene_id, name, source)
+}
+
+pub(crate) fn scene_choices(app: &tauri::AppHandle) -> Vec<(String, String, bool)> {
+    let state = app.state::<State>();
+    let store = state.store.lock().unwrap();
+    store.config.scenes.iter().map(|scene| (scene.id.clone(), scene.name.clone(), scene.id == store.config.active_scene)).collect()
+}
+
+pub(crate) fn edit_scene(app: tauri::AppHandle, action: String, scene_id: String, name: Option<String>, source: Option<String>) -> Result<(), String> {
+    let state = app.state::<State>();
+    let mut store = state.store.lock().unwrap();
+    if let Some(error) = &store.error {
+        return Err(error.clone());
+    }
+    let mut next = store.config.clone();
+    let index = next.scenes.iter().position(|scene| scene.id == scene_id);
+    match action.as_str() {
+        "create" | "rename" => {
+            let name = name.as_deref().unwrap_or_default().trim();
+            if name.is_empty()
+                || name.chars().count() > 24
+                || next
+                    .scenes
+                    .iter()
+                    .any(|s| s.id != scene_id && s.name.eq_ignore_ascii_case(name))
+            {
+                return Err("场景名需要 1～24 个字符，且不能重复".into());
+            }
+            if action == "rename" {
+                next.scenes[index.ok_or("场景已删除")?].name = name.into();
+            } else {
+                if index.is_some()
+                    || scene_id.len() != 36
+                    || !scene_id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+                {
+                    return Err("场景 ID 无效或重复".into());
+                }
+                let items = if let Some(source) = source {
+                    let original = next
+                        .scenes
+                        .iter()
+                        .find(|scene| scene.id == source)
+                        .ok_or("复制来源已删除")?;
+                    original
+                        .items
+                        .iter()
+                        .enumerate()
+                        .map(|(i, item)| {
+                            let mut item = item.clone();
+                            item.id = format!("{scene_id}-{i}");
+                            item
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                next.scenes.push(Scene {
+                    id: scene_id,
+                    name: name.into(),
+                    items,
+                });
+            }
+        }
+        "delete" => {
+            if next.scenes.len() <= 1 {
+                return Err("至少保留一个场景".into());
+            }
+            next.scenes.remove(index.ok_or("场景已删除")?);
+            if next.active_scene == scene_id {
+                next.active_scene = next.scenes[0].id.clone();
+            }
+        }
+        "activate" => {
+            if index.is_none() {
+                return Err("场景已删除".into());
+            }
+            next.active_scene = scene_id;
+        }
+        _ => return Err("未知场景操作".into()),
+    }
+    let active_changed = next.active_scene != store.config.active_scene;
+    let next = next.migrate()?;
+    write_config(&path(), &next)?;
+    store.config = next;
+    drop(store);
+    if active_changed {
+        crate::input_hook::refresh_shortcut_hotkeys();
+        let mut rt = state.runtime.lock().unwrap();
+        rt.page = 0;
+        rt.key = None;
+        rt.scene_picker = false;
+    }
+    let _ = app.emit("kuro-shortcuts-changed", ());
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn pick_shortcut_target(
     window: tauri::WebviewWindow,
@@ -353,7 +568,7 @@ async fn launch_by_id(app: tauri::AppHandle, id: String) -> Result<(), String> {
         .lock()
         .unwrap()
         .config
-        .items
+        .active_items()
         .iter()
         .find(|i| i.id == id)
         .cloned();
@@ -382,7 +597,7 @@ pub struct Point {
     x: f64,
     y: f64,
 }
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Rect {
     pub x: f64,
     pub y: f64,
@@ -408,7 +623,86 @@ struct Layout {
     page: usize,
     pages: usize,
     pager: Option<Point>,
+    scene: Option<[Rect; 2]>,
 }
+impl Layout {
+    fn place_scene(&mut self, pet: Rect, work: Rect) {
+        let gap = 8. * self.sf;
+        let below = work.y + work.h - (pet.y + pet.h);
+        let above = pet.y - work.y;
+        let right = work.x + work.w - (pet.x + pet.w);
+        let left = pet.x - work.x;
+        let side = if below >= 118. * self.sf + gap {
+            0
+        } else if above >= 118. * self.sf + gap {
+            1
+        } else if right >= 156. * self.sf + gap {
+            2
+        } else if left >= 156. * self.sf + gap {
+            3
+        } else {
+            [below, above, right, left]
+                .iter()
+                .enumerate()
+                .max_by(|a, b| a.1.total_cmp(b.1))
+                .unwrap()
+                .0
+        };
+        let available = [below, above, right, left][side] - gap;
+        if available < 28. * self.sf {
+            return;
+        }
+        let rect = |expanded| {
+            let mut w = work.w.min(if expanded { 156. } else { 100. } * self.sf);
+            let mut h = work.h.min(if expanded { 118. } else { 30. } * self.sf);
+            if side < 2 {
+                h = h.min(available);
+            } else {
+                w = w.min(available);
+            }
+            Rect {
+                x: match side {
+                    2 => pet.x + pet.w + gap,
+                    3 => pet.x - gap - w,
+                    _ => (self.anchor.x - w / 2.).clamp(work.x, work.x + work.w - w),
+                },
+                y: match side {
+                    0 => pet.y + pet.h + gap,
+                    1 => pet.y - gap - h,
+                    _ => (self.anchor.y - h / 2.).clamp(work.y, work.y + work.h - h),
+                },
+                w,
+                h,
+            }
+        };
+        let areas = [rect(false), rect(true)];
+        for area in areas {
+            let right = (self.x + self.w).max(area.x + area.w);
+            let bottom = (self.y + self.h).max(area.y + area.h);
+            self.x = self.x.min(area.x);
+            self.y = self.y.min(area.y);
+            self.w = right - self.x;
+            self.h = bottom - self.y;
+        }
+        self.scene = Some(areas);
+    }
+}
+
+#[tauri::command]
+pub fn shortcut_scene_picker(
+    window: tauri::WebviewWindow,
+    app: tauri::AppHandle,
+    open: bool,
+) -> Result<(), String> {
+    if window.label() != "shortcuts" {
+        return Err("无权操作快捷环".into());
+    }
+    let state = app.state::<State>();
+    let mut rt = state.runtime.lock().unwrap();
+    rt.scene_picker = open && rt.timer.open;
+    Ok(())
+}
+
 fn distance(a: Point, b: Point) -> f64 {
     (a.x - b.x).hypot(a.y - b.y)
 }
@@ -534,7 +828,7 @@ fn layout(pet: Rect, work: Rect, sf: f64, count: usize, requested_page: usize) -
         }
         let fits_orbit = radius + inset <= sides.into_iter().fold(f64::INFINITY, f64::min);
         if (!full || fits_orbit) && buttons.iter().copied().all(fits) {
-            rotates = full;
+            rotates = count > 0 && full;
             outer = radius;
             break;
         }
@@ -544,7 +838,7 @@ fn layout(pet: Rect, work: Rect, sf: f64, count: usize, requested_page: usize) -
     let mut page = 0;
     let mut pages = 1;
     let mut pager = None;
-    if buttons.is_empty() {
+    if buttons.is_empty() && count > 0 {
         // When the concentric arcs won't fit, use a compact paged panel.
         let columns = (((work.w - 2. * inset) / gap).floor() as usize + 1).clamp(1, 4);
         let rows = (((work.h - 2. * inset) / gap).floor() as usize + 1).clamp(1, 3);
@@ -554,7 +848,7 @@ fn layout(pet: Rect, work: Rect, sf: f64, count: usize, requested_page: usize) -
         } else {
             slots.min(8)
         };
-        pages = count.div_ceil(per_page);
+        pages = count.div_ceil(per_page).max(1);
         page = requested_page.min(pages - 1);
         first = page * per_page;
         let length = (count - first).min(per_page);
@@ -614,6 +908,7 @@ fn layout(pet: Rect, work: Rect, sf: f64, count: usize, requested_page: usize) -
         page,
         pages,
         pager,
+        scene: None,
     }
 }
 
@@ -662,8 +957,10 @@ impl Timer {
 struct Runtime {
     timer: Timer,
     layout: Option<Layout>,
+    scene_picker: bool,
+    scene_visible: bool,
     epoch: Instant,
-    key: Option<(Rect, Rect, f64, usize)>,
+    key: Option<(Rect, Rect, f64, usize, bool)>,
     queued: bool,
     hide_at: Option<Instant>,
     page: usize,
@@ -679,6 +976,8 @@ impl Default for Runtime {
                 ..Default::default()
             },
             layout: None,
+            scene_picker: false,
+            scene_visible: false,
             epoch: Instant::now(),
             key: None,
             queued: false,
@@ -700,6 +999,8 @@ pub fn close(app: &tauri::AppHandle) {
         let mut rt = s.runtime.lock().unwrap();
         rt.timer = Timer::default();
         rt.layout = None;
+        rt.scene_picker = false;
+        rt.scene_visible = false;
         rt.key = None;
         rt.hide_at = None;
         rt.page = 0;
@@ -728,12 +1029,18 @@ pub fn tick(
         .is_some_and(|deadline| Instant::now() < deadline);
     let over_pet = over;
     let over = over || preview;
-    let count = state.store.lock().unwrap().config.items.len();
+    let (count, has_scenes) = {
+        let store = state.store.lock().unwrap();
+        (
+            store.config.active_items().len(),
+            store.config.scenes.len() > 1,
+        )
+    };
     let Some(main) = app.get_webview_window("main") else {
         return;
     };
     let eligible = eligible
-        && count > 0
+        && (count > 0 || has_scenes)
         && !state.dialog.load(Ordering::Relaxed)
         && !state.busy.load(Ordering::Relaxed)
         && !crate::win_needs_win7_ulw();
@@ -753,7 +1060,7 @@ pub fn tick(
         h: area.size.height as f64,
     };
     let sf = mon.scale_factor();
-    let key = (pet, work, sf, count);
+    let key = (pet, work, sf, count, has_scenes);
     let mut rt = state.runtime.lock().unwrap();
     let pos = Point {
         x: cx as f64,
@@ -766,8 +1073,11 @@ pub fn tick(
         rt.key = None;
     }
     let layout_changed = rt.key != Some(key);
-    if layout_changed && count > 0 {
-        let next = layout(pet, work, sf, count, rt.page);
+    if layout_changed && (count > 0 || has_scenes) {
+        let mut next = layout(pet, work, sf, count, rt.page);
+        if has_scenes {
+            next.place_scene(pet, work);
+        }
         rt.page = next.page;
         rt.layout = Some(next);
         rt.orbit_ready = false;
@@ -780,7 +1090,28 @@ pub fn tick(
         .as_ref()
         .map(|l| l.positions(if was { rt.orbit_ms } else { 0 }))
         .unwrap_or_default();
-    let pointer_in_menu = pet.contains(pos)
+    if over_pet {
+        rt.scene_picker = false;
+    }
+    let scene = rt.layout.as_ref().and_then(|l| l.scene);
+    let show_scene = has_scenes && !over_pet && scene.is_some();
+    let scene_hit =
+        show_scene && scene.is_some_and(|areas| areas[usize::from(rt.scene_picker)].contains(pos));
+    let on_scene_path = show_scene
+        && scene.is_some_and(|areas| {
+            let target = areas[0];
+            segment_distance(
+                pos,
+                rt.layout.as_ref().unwrap().anchor,
+                Point {
+                    x: target.x + target.w / 2.,
+                    y: target.y + target.h / 2.,
+                },
+            ) <= 28. * sf
+        });
+    let pointer_in_menu = scene_hit
+        || on_scene_path
+        || pet.contains(pos)
         || rt.layout.as_ref().is_some_and(|l| {
             positions
                 .iter()
@@ -793,6 +1124,8 @@ pub fn tick(
     }
     let open = rt.timer.tick(now, eligible, over, over || pointer_in_menu);
     if !open {
+        rt.scene_picker = false;
+        rt.scene_visible = false;
         rt.orbit_ready = false;
         rt.orbit_ms = 0;
         rt.last_orbit_tick = now;
@@ -833,7 +1166,7 @@ pub fn tick(
         rt.orbit_ready = false;
         rt.orbit_ms = 0;
     }
-    let movement_allowed = over_pet || (preview && !pointer_in_menu);
+    let movement_allowed = !scene_hit && (over_pet || (preview && !pointer_in_menu));
     let moving = was && movement_allowed && rt.orbit_ready && l.rotates && delta > 0;
     if moving {
         rt.orbit_ms += delta;
@@ -844,12 +1177,17 @@ pub fn tick(
         positions
     };
     if let Some(w) = app.get_webview_window("shortcuts") {
+        if rt.scene_visible != show_scene {
+            rt.scene_visible = show_scene;
+            let _ = app.emit_to("shortcuts", "kuro-shortcut-scene-visibility", show_scene);
+        }
         // The same positions feed the WebView and the native mouse hit testing.
-        let hit = positions
-            .iter()
-            .copied()
-            .chain(pager)
-            .any(|p| distance(pos, p) <= 24. * sf);
+        let hit = scene_hit
+            || positions
+                .iter()
+                .copied()
+                .chain(pager)
+                .any(|p| distance(pos, p) <= 24. * sf);
         let _ = w.set_ignore_cursor_events(!hit);
         if moving {
             let _ = app.emit_to("shortcuts", "kuro-shortcuts-orbit", &positions);
@@ -923,6 +1261,11 @@ pub fn shortcut_layout(window: tauri::WebviewWindow, app: tauri::AppHandle) -> R
         let _ = app.emit_to(window.label(), "kuro-shortcuts-layout", l);
     }
     let _ = app.emit_to(window.label(), "kuro-shortcuts-visibility", rt.timer.open);
+    let _ = app.emit_to(
+        window.label(),
+        "kuro-shortcut-scene-visibility",
+        rt.scene_visible,
+    );
     Ok(())
 }
 
@@ -964,7 +1307,7 @@ pub fn preview_shortcut_effect(
         .lock()
         .unwrap()
         .config
-        .items
+        .active_items()
         .is_empty()
     {
         return Err("先添加一个快捷入口，再在桌面预览".into());
@@ -1235,6 +1578,61 @@ mod tests {
         );
     }
     #[test]
+    fn legacy_items_are_migrated_and_only_active_scene_supplies_hotkeys() {
+        let original = item("original");
+        let mut scenes = serde_json::from_str::<Config>(r#"{"version":1,"items":[]}"#).unwrap();
+        scenes.items.push(original.clone());
+        let mut scenes = scenes.migrate().unwrap();
+        assert_eq!(scenes.scenes[0].name, "日常");
+        assert_eq!(scenes.active_items(), &[original]);
+        scenes.scenes.push(Scene {
+            id: "work".into(),
+            name: "工作".into(),
+            items: vec![item("work-tool")],
+        });
+        scenes.active_scene = "work".into();
+        assert_eq!(scenes.active_items()[0].id, "work-tool");
+    }
+
+    #[test]
+    fn empty_scene_retains_a_scene_picker_inside_the_screen() {
+        let work = Rect {
+            x: -320.,
+            y: 0.,
+            w: 320.,
+            h: 220.,
+        };
+        let pet = Rect {
+            x: -68.,
+            y: 142.,
+            w: 68.,
+            h: 76.,
+        };
+        let mut ring = layout(pet, work, 1., 0, 1);
+        ring.place_scene(pet, work);
+        assert!(ring.buttons.is_empty() && ring.pager.is_none());
+        assert_eq!((ring.page, ring.pages), (0, 1));
+        let [control, popup] = ring.scene.unwrap();
+        for area in [control, popup] {
+            assert!(area.w > 0. && area.h > 0.);
+            assert!(
+                area.x + area.w <= pet.x
+                    || area.x >= pet.x + pet.w
+                    || area.y + area.h <= pet.y
+                    || area.y >= pet.y + pet.h
+            );
+            assert!(work.contains(Point {
+                x: area.x,
+                y: area.y
+            }));
+            assert!(work.contains(Point {
+                x: area.x + area.w,
+                y: area.y + area.h
+            }));
+        }
+    }
+
+    #[test]
     fn shortcuts_persistence() {
         let dir = std::env::temp_dir().join(format!("kuro-shortcuts-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -1244,6 +1642,8 @@ mod tests {
             effect: Effect::Magic,
             hotkeys_enabled: true,
             items: vec![item("b"), item("a")],
+            scenes: Vec::new(),
+            active_scene: String::new(),
         };
         write_config(&p, &c).unwrap();
         let read: Config = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();

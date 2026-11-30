@@ -1,0 +1,8 @@
+#webdav-form { display: flex; flex-direction: column; gap: 7px; }
+#webdav-form label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
+#webdav-form input:not([type="checkbox"]) { box-sizing: border-box; width: 100%; border: 1px solid #ffffff30; border-radius: 5px; background: #ffffff0d; color: inherit; padding: 6px; font: inherit; }
+#webdav-form .config-checkbox { flex-direction: row; align-items: center; }
+#config-backup p { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; margin: 7px 0; }
+#config-backup summary { cursor: pointer; }
+#config-backup input:focus-visible, #config-backup button:focus-visible, #config-backup summary:focus-visible { outline: 2px solid #c8f538; outline-offset: 2px; }
+#config-backup[hidden] { display: none; }

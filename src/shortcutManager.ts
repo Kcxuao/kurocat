@@ -42,7 +42,25 @@ export async function setupShortcutManager(): Promise<void> {
   const animation = document.createElement('details'); animation.className = 'shortcut-animation';
   const animationTitle = document.createElement('summary'); animationTitle.textContent = '悬停动画';
   animation.append(animationTitle, effectRow, previewControls, preview);
-  panel.append(addBar, hotkeyToggle, status, list, animation);
+  let editing = view.editingScene;
+  let deleting: string | undefined;
+  const scenePanel = document.createElement('div'); scenePanel.className = 'shortcut-scenes';
+  const sceneStatus = document.createElement('span'); sceneStatus.className = 'menu-scale-label';
+  const sceneSelect = document.createElement('select'); sceneSelect.setAttribute('aria-label', '正在编辑的场景');
+  sceneSelect.onchange = () => { editing = sceneSelect.value; deleting = undefined; message = ''; void operation(refresh); };
+  const sceneName = document.createElement('input'); sceneName.placeholder = '场景名称'; sceneName.maxLength = 24;
+  sceneName.setAttribute('aria-label', '场景名称');
+  const sceneActions = document.createElement('div'); sceneActions.className = 'shortcut-actions';
+  const activateScene = button('设为当前', () => sceneOperation('activate'));
+  const deleteScene = button('删除场景', () => {
+    if (deleting === editing) return sceneOperation('delete');
+    deleting = editing; render();
+  });
+  sceneActions.append(button('新建', () => sceneOperation('create')),
+    button('复制', () => sceneOperation('create', editing)),
+    button('改名', () => sceneOperation('rename')), activateScene, deleteScene);
+  scenePanel.append(sceneStatus, sceneSelect, sceneName, sceneActions);
+  panel.append(scenePanel, addBar, hotkeyToggle, status, list, animation);
   document.getElementById('shortcut-tab-panel')?.append(panel);
   let busy = false;
   let message = '';
@@ -51,9 +69,26 @@ export async function setupShortcutManager(): Promise<void> {
     const el = document.createElement('button'); el.type = 'button'; el.textContent = text;
     el.addEventListener('click', event => { event.stopPropagation(); if (!busy) void action(); }); return el;
   }
-  async function refresh(): Promise<void> { view = await loadShortcuts(); render(); }
+  let refreshId = 0;
+  async function refresh(): Promise<void> {
+    const id = ++refreshId;
+    const next = await loadShortcuts(editing);
+    if (id !== refreshId) return;
+    view = next; editing = view.editingScene; render();
+  }
+  async function sceneOperation(action: string, source?: string) {
+    await operation(async () => {
+      const sceneId = action === 'create' ? crypto.randomUUID() : editing;
+      await invoke('edit_shortcut_scene', { action, sceneId, name: sceneName.value, source });
+      if (action === 'create') editing = sceneId;
+      deleting = undefined;
+      sceneName.value = '';
+      message = action === 'activate' ? '已切换桌宠场景' : '场景已保存';
+      await refresh();
+    });
+  }
   async function save(items: Shortcut[], hotkeysEnabled?: boolean): Promise<boolean> {
-    try { await invoke('save_shortcuts', { items, hotkeysEnabled }); message = '已保存'; failedId = null; await refresh(); return true; }
+    try { await invoke('save_shortcuts', { items, hotkeysEnabled, sceneId: editing }); message = '已保存'; failedId = null; await refresh(); return true; }
     catch (error) { message = String(error); status.textContent = message; return false; }
   }
   async function operation(action: () => Promise<void>): Promise<void> {
@@ -120,6 +155,16 @@ export async function setupShortcutManager(): Promise<void> {
   }
   function render(): void {
     list.replaceChildren();
+    const active = view.scenes.find(scene => scene.id === view.activeScene);
+    sceneStatus.textContent = '当前使用：' + (active?.name ?? '日常');
+    sceneSelect.replaceChildren(...view.scenes.map(scene => new Option(scene.name, scene.id)));
+    sceneSelect.value = editing;
+    sceneSelect.disabled = busy || Boolean(view.error);
+    sceneName.disabled = busy || Boolean(view.error);
+    sceneActions.querySelectorAll('button').forEach(button => { button.disabled = busy || Boolean(view.error); });
+    activateScene.disabled = editing === view.activeScene || busy;
+    deleteScene.disabled = view.scenes.length <= 1 || busy;
+    deleteScene.textContent = deleting === editing ? '确认删除' : '删除场景';
     hotkeys.checked = view.hotkeysEnabled ?? true;
     hotkeys.disabled = busy || Boolean(view.error);
     effectSelect.value = view.effect; effectSelect.disabled = busy || Boolean(view.error);
@@ -160,12 +205,14 @@ export async function setupShortcutManager(): Promise<void> {
   }
   await listen('kuro-shortcuts-changed', () => { if (!busy) void refresh().catch(error => { message = String(error); render(); }); });
   await listen<Record<string, HotkeyStatus>>('kuro-shortcut-hotkeys', event => {
-    view.hotkeyStatus = event.payload; updateBadges();
+    if (editing === view.activeScene) { view.hotkeyStatus = event.payload; updateBadges(); }
   });
-  await listen<{ id: string; message: string }>('kuro-shortcut-error', event => {
+  await listen<{ id: string; message: string }>('kuro-shortcut-error', async event => {
     message = event.payload.message.replace(/^INVALID_PATH:/, ''); failedId = event.payload.id;
+    editing = view.activeScene;
+    await refresh();
     tab.click(); render();
     panel.querySelector('.shortcut-invalid')?.scrollIntoView({ block: 'nearest' });
   });
-  await listen('kuro-menu-opened', () => { void refresh(); }); render();
+  await listen('kuro-menu-opened', () => { void refresh().catch(error => { message = String(error); render(); }); }); render();
 }

@@ -151,6 +151,11 @@ impl Default for State {
     }
 }
 
+pub(crate) fn quiet(app: &AppHandle) -> bool {
+    app.try_state::<State>()
+        .is_some_and(|state| state.0.lock().unwrap().saved.quiet_until > unix_now())
+}
+
 fn unix_now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -262,7 +267,11 @@ pub fn get_mood(window: WebviewWindow, app: AppHandle) -> Result<serde_json::Val
 #[tauri::command]
 pub fn set_mood_quiet(window: WebviewWindow, app: AppHandle, quiet: bool) -> Result<(), String> {
     menu(&window)?;
-    update(&app, |mood| {
+    set_quiet(&app, quiet)
+}
+
+pub(crate) fn set_quiet(app: &AppHandle, quiet: bool) -> Result<(), String> {
+    update(app, |mood| {
         mood.saved.quiet_until = if quiet { unix_now() + 3600 } else { 0 };
         mood.next_prank = mood.next_prank.max(Instant::now() + MINUTE);
     })
@@ -316,9 +325,11 @@ pub fn mood_effect_ready(window: WebviewWindow, app: AppHandle, id: u64) {
 }
 
 fn eligible(app: &AppHandle) -> bool {
-    !app.state::<crate::AppState>()
-        .dragging
-        .load(Ordering::Relaxed)
+    !crate::codex_work::is_working(app)
+        && !app
+            .state::<crate::AppState>()
+            .dragging
+            .load(Ordering::Relaxed)
         && !crate::ai_chat::bubble_visible(app)
         && crate::ai_chat::can_interrupt(app, false)
 }

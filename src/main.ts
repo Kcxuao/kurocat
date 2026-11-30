@@ -1,6 +1,7 @@
 import './aiBubble';
 import './feedingEffect';
 import './mood.css';
+import { attachCodexWork } from './codexWorkView';
 import type { FeedingPhase, MoodMotion } from './dafeiyuRenderer';
 import './style.css';
 import { invoke } from '@tauri-apps/api/core';
@@ -460,17 +461,17 @@ function closeContextMenu(): void {
     syncWindowInteractiveState();
     syncWin7OverlayFn?.(false);
   }
-  void invoke('close_context_menu');
 }
 
+
 function openContextMenu(clientX: number, clientY: number): void {
-  // Always pop the dedicated non-overlapping side menu window beside the cat so it NEVER blocks the pet!
+  // Common actions use the quick popup; full preferences live in the settings window.
   if (!menuEl.classList.contains('hidden')) {
     menuEl.classList.add('hidden');
     syncWindowInteractiveState();
     syncWin7OverlayFn?.(false);
   }
-  void invoke('open_context_menu').catch(() => {
+  void invoke(navigator.userAgent.includes('Windows') ? 'open_quick_menu' : 'open_context_menu').catch(() => {
     // Defensive fallback to inline menu if side-window creation ever fails on an unsupported WM
     menuEl.classList.remove('hidden');
     const mw = menuEl.offsetWidth || 236;
@@ -954,6 +955,8 @@ async function bootstrap(): Promise<void> {
       syncMenuUI();
     }
   });
+
+  if (navigator.userAgent.includes('Windows')) void attachCodexWork(engine).catch(() => {});
 
   let moodExpressionTimer: number | undefined;
   await listen<'bored' | 'low'>('kuro-mood-expression', ({ payload }) => {

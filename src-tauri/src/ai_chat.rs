@@ -156,7 +156,7 @@ fn interval(frequency: Frequency, ignored: u32) -> Duration {
 }
 
 fn check_panel(window: &tauri::WebviewWindow) -> Result<(), String> {
-    if window.label() == "ai-chat" {
+    if matches!(window.label(), "ai-chat" | "menu") {
         Ok(())
     } else {
         Err("请在 AI 菜单中操作。".into())
@@ -179,58 +179,23 @@ fn valid_endpoint(endpoint: &str) -> Result<tauri::Url, String> {
     Ok(url)
 }
 
-fn credential_target(endpoint: &str) -> Vec<u16> {
-    format!("KuroCat AI: {endpoint}")
-        .encode_utf16()
-        .chain(Some(0))
-        .collect()
-}
-
 fn key_for(endpoint: &str) -> Option<String> {
-    use windows_sys::Win32::Security::Credentials::*;
-    let target = credential_target(endpoint);
-    let mut ptr: *mut CREDENTIALW = std::ptr::null_mut();
-    unsafe {
-        if CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut ptr) == 0 {
-            return None;
-        }
-        let entry = &*ptr;
-        let key = if entry.CredentialBlobSize == 0 {
-            None
-        } else {
-            String::from_utf8(
-                std::slice::from_raw_parts(entry.CredentialBlob, entry.CredentialBlobSize as usize)
-                    .to_vec(),
-            )
-            .ok()
-        };
-        CredFree(ptr.cast());
-        key
-    }
+    crate::credentials::read(&format!("KuroCat AI: {endpoint}"))
 }
 
 fn change_key(endpoint: &str, secret: &str) -> Result<(), String> {
-    use windows_sys::Win32::Security::Credentials::*;
-    let mut target = credential_target(endpoint);
-    let ok = unsafe {
-        if secret.is_empty() {
-            if key_for(endpoint).is_none() {
-                return Ok(());
-            }
-            CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0)
-        } else {
-            let mut entry: CREDENTIALW = std::mem::zeroed();
-            entry.Type = CRED_TYPE_GENERIC;
-            entry.TargetName = target.as_mut_ptr();
-            entry.CredentialBlob = secret.as_ptr() as *mut u8;
-            entry.CredentialBlobSize = secret.len() as u32;
-            entry.Persist = CRED_PERSIST_LOCAL_MACHINE;
-            CredWriteW(&entry, 0)
+    crate::credentials::write(&format!("KuroCat AI: {endpoint}"), secret)
+}
+
+impl Settings {
+    pub(crate) fn validate(&self) -> Result<(), String> {
+        if self.endpoint.is_empty() && self.model.is_empty() {
+            return Ok(());
         }
-    };
-    if ok == 0 {
-        Err("Windows 凭据管理器无法更新 API 密钥。".into())
-    } else {
+        valid_endpoint(&self.endpoint)?;
+        if self.endpoint.len() > 800 || self.model.trim().is_empty() || self.model.len() > 150 {
+            return Err("AI 连接设置无效。".into());
+        }
         Ok(())
     }
 }

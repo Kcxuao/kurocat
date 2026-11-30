@@ -1,6 +1,6 @@
 
 export type MoodMotion = 'walk' | 'grip' | 'tug' | 'stumble' | 'crouch' | 'hop' | 'land' | 'rebound' | 'stop';
-type Phase = Exclude<MoodMotion, 'stop'> | 'doze' | 'wake';
+type Phase = Exclude<MoodMotion, 'stop'> | 'doze' | 'wake' | 'codex-work' | 'codex-done' | 'codex-approval';
 type Hand = readonly [x: number, y: number];
 type Body = readonly [x: number, y: number, angle: number, squash: number, tailX: number, tailY: number];
 type Keyframe = readonly [ms: number, ...body: Body];
@@ -12,6 +12,21 @@ interface Clip {
 }
 
 const clips: Record<Phase, Clip> = {
+  'codex-approval': {
+    keys: [[0, 0, 3, 0, 0, 0, 0], [210, 0, -10, -0.07, -0.035, 9, -13],
+      [380, 0, -3, -0.02, 0, 4, -2]],
+    left: [0.38, 0.71], right: [0.62, 0.71],
+  },
+  'codex-work': {
+    keys: [[0, 0, 4, -0.07, 0.03, 2, 2]],
+    left: [0.35, 0.81], right: [0.65, 0.81],
+  },
+  'codex-done': {
+    keys: [[0, 0, 4, -0.07, 0.03, 0, 0], [215, 4, -13, 0.095, -0.05, 12, -17],
+      [475, -5, -9, -0.07, 0, -10, -9], [790, 1, -10, 0.09, 0, 11, -13],
+      [1350, 0, 0, 0, 0, 0, 0]],
+    left: [0.28, 0.64], right: [0.72, 0.52],
+  },
   walk: {
     keys: [[0, 0, 1, -0.02, 0, 6, -1]],
     left: [0.34, 0.75], right: [0.66, 0.75],
@@ -93,7 +108,15 @@ export function sampleDaFeiYuMotion(phase: Phase, ms: number) {
   let [x, y, tilt, squash, tailX, tailY] = sample(clip.keys, ms);
   let { left, right } = clip;
   let face: 'idle' | 'blink' | 'shy' | 'happy' = 'idle';
-  if (phase === 'walk') {
+  if (phase === 'codex-work') {
+    const beat = Math.sin(ms * 0.035);
+    y += Math.abs(beat) * 2;
+    left = [0.35, 0.81 + beat * 0.028];
+    right = [0.65, 0.81 - beat * 0.028];
+  } else if (phase === 'codex-done') {
+    face = 'happy';
+    right = [0.72 + Math.sin(ms * 0.026) * 0.047, 0.50 + Math.sin(ms * 0.021) * 0.025];
+  } else if (phase === 'walk') {
     const step = Math.sin(ms * 0.024);
     x += step * 3;
     y -= Math.abs(step) * 7;
@@ -120,5 +143,5 @@ export function sampleDaFeiYuMotion(phase: Phase, ms: number) {
   const yawn = phase === 'doze' && ms < 1000 ? Math.sin(Math.PI * ms / 1000) : 0;
   const eyesWide = (phase === 'stumble' || phase === 'wake') && ms < 230;
   const sleeping = phase === 'doze' && ms > 2810;
-  return { x, y, tilt, squash, tailX, tailY, left, right, face, yawn, eyesWide, sleeping, ms };
+  return { x, y, tilt, squash, tailX, tailY, left, right, face, yawn, eyesWide, sleeping, ms, holdingSign: phase === 'codex-approval' };
 }

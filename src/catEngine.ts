@@ -885,6 +885,10 @@ export class KuroCatEngine {
     this.isIdlePacing = false;
   }
 
+  public setCodexMotion(working: boolean, done: boolean, approval: boolean): void {
+    this.dafeiyu.setCodexMotion(working, done, approval, performance.now());
+  }
+
   public setMoodMotion(phase: MoodMotion): void {
     this.dafeiyu.setMoodMotion(phase, performance.now());
   }

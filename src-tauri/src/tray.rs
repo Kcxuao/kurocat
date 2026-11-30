@@ -259,6 +259,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let quit = MenuItem::with_id(app, "quit", "退出 KuroCat", true, None::<&str>)?;
+    let settings_entry = MenuItem::with_id(app, "open_settings", "打开设置…", true, None::<&str>)?;
 
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
@@ -268,6 +269,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         app,
         &[
             &toggle_show,
+            &settings_entry,
             &pause_guard,
             &restart_as_admin,
             &sep1,
@@ -297,6 +299,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         app,
         &[
             &toggle_show,
+            &settings_entry,
             &pause_guard,
             &sep1,
             &click_through,
@@ -325,6 +328,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         app,
         &[
             &toggle_show,
+            &settings_entry,
             &pause_guard,
             &sep1,
             &click_through,
@@ -406,6 +410,14 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         .on_menu_event(move |app, event| {
             let state = app.state::<AppState>();
             match event.id().as_ref() {
+                "open_settings" => {
+                    let app = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(error) = crate::open_context_menu(app).await {
+                            eprintln!("打开设置失败：{error}");
+                        }
+                    });
+                }
                 "toggle_show" => {
                     if state.paused_guard.load(std::sync::atomic::Ordering::SeqCst) {
                         state

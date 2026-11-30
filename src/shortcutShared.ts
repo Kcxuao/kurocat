@@ -2,8 +2,9 @@ import { invoke } from '@tauri-apps/api/core';
 import type { ShortcutEffect } from './shortcutEffects';
 export interface Shortcut { id: string; name: string; path: string; icon?: number[] | null; hotkey?: string }
 export type HotkeyStatus = 'active' | 'conflict' | 'duplicate' | 'paused';
-export interface ShortcutView { hotkeysEnabled?: boolean; hotkeyStatus?: Record<string, HotkeyStatus>; effect: ShortcutEffect; items: Shortcut[]; icons: Record<string, number[]>; error: string | null }
-export const loadShortcuts = () => invoke<ShortcutView>('get_shortcuts');
+export interface ShortcutScene { id: string; name: string }
+export interface ShortcutView { scenes: ShortcutScene[]; activeScene: string; editingScene: string; hotkeysEnabled?: boolean; hotkeyStatus?: Record<string, HotkeyStatus>; effect: ShortcutEffect; items: Shortcut[]; icons: Record<string, number[]>; error: string | null }
+export const loadShortcuts = (sceneId?: string) => invoke<ShortcutView>('get_shortcuts', { sceneId });
 export function iconUrl(bytes?: number[]): string | null {
   if (!bytes || bytes.length !== 4096) return null;
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 32;

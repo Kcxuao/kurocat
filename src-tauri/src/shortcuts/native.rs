@@ -88,6 +88,66 @@ pub fn pick(owner: isize, picker: Picker) -> Result<Option<String>, String> {
         result.map(Some)
     }
 }
+
+pub(crate) fn config_file(owner: isize, save: bool) -> Result<Option<String>, String> {
+    use windows::Win32::UI::Shell::{FileSaveDialog, IFileDialog, FOS_OVERWRITEPROMPT};
+    let _com = Com::new()?;
+    unsafe {
+        let dialog: IFileDialog = CoCreateInstance(
+            if save {
+                &FileSaveDialog
+            } else {
+                &FileOpenDialog
+            },
+            None,
+            CLSCTX_INPROC_SERVER,
+        )
+        .map_err(|e| e.to_string())?;
+        dialog
+            .SetOptions(
+                FOS_FORCEFILESYSTEM
+                    | FOS_NOCHANGEDIR
+                    | FOS_NODEREFERENCELINKS
+                    | if save {
+                        FOS_OVERWRITEPROMPT
+                    } else {
+                        FOS_FILEMUSTEXIST
+                    },
+            )
+            .map_err(|e| e.to_string())?;
+        let label = wide("KuroCat 配置 (*.json)");
+        let filter = wide("*.json");
+        dialog
+            .SetFileTypes(&[COMDLG_FILTERSPEC {
+                pszName: PCWSTR(label.as_ptr()),
+                pszSpec: PCWSTR(filter.as_ptr()),
+            }])
+            .map_err(|e| e.to_string())?;
+        let extension = wide("json");
+        dialog
+            .SetDefaultExtension(PCWSTR(extension.as_ptr()))
+            .map_err(|e| e.to_string())?;
+        if save {
+            let name = wide("kurocat-config.json");
+            dialog
+                .SetFileName(PCWSTR(name.as_ptr()))
+                .map_err(|e| e.to_string())?;
+        }
+        if let Err(e) = dialog.Show(HWND(owner as *mut _)) {
+            if e.code().0 as u32 == 0x800704c7 {
+                return Ok(None);
+            }
+            return Err(format!("无法打开配置文件选择器：{e}"));
+        }
+        let ptr = dialog
+            .GetResult()
+            .and_then(|item| item.GetDisplayName(SIGDN_FILESYSPATH))
+            .map_err(|e| e.to_string())?;
+        let result = ptr.to_string().map_err(|e| e.to_string());
+        CoTaskMemFree(Some(ptr.0 as *const _));
+        result.map(Some)
+    }
+}
 fn check_link(path: &str) -> Result<(), String> {
     let _com = Com::new()?;
     unsafe {

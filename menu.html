@@ -1,134 +1,188 @@
 <!doctype html>
-<html lang="zh-CN" class="menu-window-mode">
+<html lang="zh-CN" class="settings-window">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>KuroCat Menu</title>
+    <title>
+      KuroCat 设置
+    </title>
   </head>
-  <body class="menu-window-body">
-    <div id="context-menu" class="context-menu floating-side-menu tab-menu-layout">
-      <div class="menu-header-row">
-        <div class="menu-header" id="menu-header">🐈‍⬛ KuroCat 小黑猫</div>
-        <button class="menu-close-btn" id="btn-close-menu" type="button" title="关闭菜单 (Esc)">×</button>
-      </div>
-
-      <div class="menu-tabs" role="tablist" aria-label="设置分类">
-        <button class="menu-tab-btn active" data-tab="appearance" type="button" role="tab" aria-selected="true">
-          🐱 外观与互动
-        </button>
-        <button class="menu-tab-btn" data-tab="system" type="button" role="tab" aria-selected="false">
-          ⚙️ 系统
-        </button>
-        <button class="menu-tab-btn" id="shortcut-tab" data-tab="shortcuts" type="button" role="tab" aria-selected="false" hidden>
-          快捷启动
-        </button>
-        <button class="menu-tab-btn" id="mood-tab" data-tab="mood" type="button" role="tab" aria-controls="mood-tab-panel" aria-selected="false" hidden>
-          心情
-        </button>
-      </div>
-
-      <div class="tab-body" id="menu-tab-body">
-        <!-- Tab 1: Appearance & Interaction -->
-        <div class="tab-panel" data-tab-panel="appearance">
-          <div class="menu-scale-row">
-            <span class="menu-scale-label">角色外观（支持 MCP 定制）</span>
-            <div class="breed-pills" id="breed-pills"></div>
+  <body class="settings-window-body">
+    <div id="context-menu" class="settings-shell">
+      <aside class="settings-sidebar">
+        <header class="settings-brand">
+          <span class="brand-mark">
+            K
+          </span>
+          <div>
+            <strong>
+              KuroCat
+            </strong>
+            <span>
+              桌宠设置
+            </span>
           </div>
-
-          <div class="menu-scale-row" id="render-mode-row">
-            <span class="menu-scale-label">视觉模式（可选 3D / 2D）</span>
-            <div class="kb-pills">
-              <button class="kb-pill active" data-rendermode="3d" type="button" title="Three.js 真 3D 体积光影手办">✨ 3D 立体</button>
-              <button class="kb-pill" data-rendermode="2d" type="button" title="经典 2D 矢量手绘，极简省电">🎨 2D 经典</button>
-            </div>
-          </div>
-
-          <div class="menu-scale-row" id="collar-row">
-            <span class="menu-scale-label">3D 项圈铃铛</span>
-            <div class="collar-pills">
-              <button class="kb-pill active" data-collar="none" type="button">无</button>
-              <button class="kb-pill" data-collar="red" type="button">红</button>
-              <button class="kb-pill" data-collar="blue" type="button">蓝</button>
-              <button class="kb-pill" data-collar="pink" type="button">粉</button>
-              <button class="kb-pill" data-collar="green" type="button">绿</button>
-            </div>
-          </div>
-
-          <div class="menu-scale-row" id="headphone-row">
-            <span class="menu-scale-label">电竞耳机</span>
-            <div class="render-mode-pills">
-              <button class="kb-pill active" data-headphonemode="off" type="button" title="不戴耳机">关闭</button>
-              <button class="kb-pill" data-headphonemode="auto" type="button" title="检测到玩游戏时自动戴上电竞耳机，退出后自动摘下">🎮 游戏自动</button>
-              <button class="kb-pill" data-headphonemode="on" type="button" title="随时一直戴着电竞耳机">🎧 常戴</button>
-            </div>
-          </div>
-
-          <div class="menu-sep"></div>
-
-          <button class="menu-item" data-action="toggle-privacy" title="检测到输入密码时猫猫自动闭眼、大肥鱼双手捂眼并隐藏全部按键">
-            <span>输密码自动闭眼防偷窥</span>
-            <span class="menu-check" id="chk-privacy">✓</span>
+        </header>
+        <nav class="menu-tabs" role="tablist" aria-label="设置分类" aria-orientation="vertical">
+          <button class="menu-tab-btn active" data-tab="appearance" id="appearance-tab" type="button" role="tab" aria-controls="appearance-page" aria-selected="true" >
+            <span>
+              外观
+            </span>
+            <span class="nav-arrow" aria-hidden="true">
+              ›
+            </span>
           </button>
-          <button class="menu-item" data-action="toggle-bubbles">
-            <span>悬浮按键气泡</span>
-            <span class="menu-check" id="chk-bubbles">✓</span>
+          <button class="menu-tab-btn" data-tab="mood" id="mood-tab" type="button" role="tab" aria-controls="mood-page" aria-selected="false">
+            <span>
+              桌面互动
+            </span>
+            <span class="nav-arrow" aria-hidden="true">
+              ›
+            </span>
           </button>
-          <button class="menu-item" data-action="toggle-lock" id="btn-toggle-lock" title="开启后重启保持锁定，按住 Alt 或在托盘可随时解锁">
-            <span id="lbl-toggle-lock">锁定鼠标穿透（Alt 解锁）</span>
-            <span class="menu-check" id="chk-lock"></span>
+          <button class="menu-tab-btn" data-tab="shortcuts" id="shortcut-tab" type="button" role="tab" aria-controls="shortcuts-page" aria-selected="false" hidden>
+            <span>
+              快捷启动
+            </span>
+            <span class="nav-arrow" aria-hidden="true">
+              ›
+            </span>
           </button>
-          <button class="menu-item" data-action="toggle-sound">
-            <span>摸头呼噜声</span>
-            <span class="menu-check" id="chk-sound">✓</span>
+          <button class="menu-tab-btn" data-tab="ai" id="ai-tab" type="button" role="tab" aria-controls="ai-page" aria-selected="false" hidden>
+            <span>
+              AI 聊天
+            </span>
+            <span class="nav-arrow" aria-hidden="true">
+              ›
+            </span>
           </button>
-          <button class="menu-item" data-action="toggle-top">
-            <span>始终置顶显示</span>
-            <span class="menu-check" id="chk-top">✓</span>
+          <button class="menu-tab-btn" data-tab="work" id="work-tab" type="button" role="tab" aria-controls="work-page" aria-selected="false" hidden>
+            <span>
+              工作陪伴
+            </span>
+            <span class="nav-arrow" aria-hidden="true">
+              ›
+            </span>
           </button>
-          <button class="menu-item" data-action="toggle-autostart">
-            <span>开机自动启动</span>
-            <span class="menu-check" id="chk-autostart"></span>
+          <button class="menu-tab-btn" data-tab="backup" id="backup-tab" type="button" role="tab" aria-controls="backup-page" aria-selected="false" hidden>
+            <span>
+              备份与同步
+            </span>
+            <span class="nav-arrow" aria-hidden="true">
+              ›
+            </span>
           </button>
-        </div>
-
-        <!-- Tab 2: Keyboard, OBS, MCP & System -->
-        <div class="tab-panel hidden" data-tab-panel="system">
-          <div class="menu-scale-row">
-            <span class="menu-scale-label">键盘配列与方向</span>
-            <div class="kb-pills">
-              <button class="kb-pill active" data-kblayout="65" type="button">65% 紧凑</button>
-              <button class="kb-pill" data-kblayout="108" type="button">108 全尺寸</button>
+          <button class="menu-tab-btn" data-tab="system" id="system-tab" type="button" role="tab" aria-controls="system-page" aria-selected="false" >
+            <span>
+              系统与高级
+            </span>
+            <span class="nav-arrow" aria-hidden="true">
+              ›
+            </span>
+          </button>
+        </nav>
+        <footer>
+          <span id="menu-header">
+            KuroCat
+          </span>
+          <span>
+            常规选项即时保存
+          </span>
+        </footer>
+      </aside>
+      <main class="tab-body" id="menu-tab-body">
+        <section class="tab-panel" id="appearance-page" data-tab-panel="appearance" role="tabpanel" aria-labelledby="appearance-tab">
+          <header class="page-heading">
+            <h1>
+              外观
+            </h1>
+            <p>
+              选择角色，调整桌宠的显示效果。
+            </p>
+          </header>
+          <section class="settings-card">
+            <h2>
+              角色外观
+            </h2>
+            <div class="menu-scale-row">
+              <span class="menu-scale-label">
+                角色外观（支持 MCP 定制）
+              </span>
+              <div class="breed-pills" id="breed-pills">
+              </div>
             </div>
-            <div class="kb-pills">
-              <button class="kb-pill active" data-kborient="cat" type="button">面向猫咪</button>
-              <button class="kb-pill" data-kborient="viewer" type="button">面向观众</button>
+          </section>
+          <section class="settings-card">
+            <h2>
+              显示效果
+            </h2>
+            <div class="menu-scale-row" id="render-mode-row">
+              <span class="menu-scale-label">
+                视觉模式（可选 3D / 2D）
+              </span>
+              <div class="kb-pills">
+                <button class="kb-pill active" data-rendermode="3d" type="button" title="Three.js 真 3D 体积光影手办">
+                  ✨ 3D 立体
+                </button>
+                <button class="kb-pill" data-rendermode="2d" type="button" title="经典 2D 矢量手绘，极简省电">
+                  🎨 2D 经典
+                </button>
+              </div>
             </div>
-          </div>
-
-          <div class="menu-scale-row">
-            <div class="scale-header">
-              <span class="menu-scale-label">尾巴拍键模式</span>
-              <span class="tail-mode-badge" id="tail-mode-badge">智能第三只手</span>
+            <div class="menu-scale-row" id="collar-row">
+              <span class="menu-scale-label">
+                3D 项圈铃铛
+              </span>
+              <div class="collar-pills">
+                <button class="kb-pill active" data-collar="none" type="button">
+                  无
+                </button>
+                <button class="kb-pill" data-collar="red" type="button">
+                  红
+                </button>
+                <button class="kb-pill" data-collar="blue" type="button">
+                  蓝
+                </button>
+                <button class="kb-pill" data-collar="pink" type="button">
+                  粉
+                </button>
+                <button class="kb-pill" data-collar="green" type="button">
+                  绿
+                </button>
+              </div>
             </div>
-            <div class="tail-mode-pills">
-              <button class="kb-pill active" data-tailmode="smart" type="button" title="平时双手打字，两手忙不过来或敲完回车时自动出尾">智能</button>
-              <button class="kb-pill" data-tailmode="custom" type="button" title="只拍你亲手勾选的按键">自定义</button>
-              <button class="kb-pill" data-tailmode="edge" type="button" title="近尾外侧边缘区（不拆 WASD）">边缘</button>
-              <button class="kb-pill" data-tailmode="off" type="button" title="尾巴只自然摆动，不拍任何键">关闭</button>
+            <div class="menu-scale-row" id="headphone-row">
+              <span class="menu-scale-label">
+                电竞耳机
+              </span>
+              <div class="render-mode-pills">
+                <button class="kb-pill active" data-headphonemode="off" type="button" title="不戴耳机">
+                  关闭
+                </button>
+                <button class="kb-pill" data-headphonemode="auto" type="button" title="检测到玩游戏时自动戴上电竞耳机，退出后自动摘下">
+                  🎮 游戏自动
+                </button>
+                <button class="kb-pill" data-headphonemode="on" type="button" title="随时一直戴着电竞耳机">
+                  🎧 常戴
+                </button>
+              </div>
             </div>
-            <button class="tail-pick-trigger" data-action="open-tail-picker" id="btn-open-tail-picker" type="button">
-              <span>🐾 在键盘上点选尾巴按键</span>
-              <span class="menu-hint" id="tail-keys-count">4 键</span>
-            </button>
-          </div>
-
-          <div class="menu-scale-row">
-            <div class="scale-header">
-              <span class="menu-scale-label">尺寸缩放</span>
-              <button class="scale-value-btn" id="scale-value" type="button" title="点击复位 100%">100%</button>
-            </div>
-            <div class="scale-slider-wrap">
-              <input
+          </section>
+          <section class="settings-card">
+            <h2>
+              桌宠大小
+            </h2>
+            <div class="menu-scale-row">
+              <div class="scale-header">
+                <span class="menu-scale-label">
+                  尺寸缩放
+                </span>
+                <button class="scale-value-btn" id="scale-value" type="button" title="点击复位 100%">
+                  100%
+                </button>
+              </div>
+              <div class="scale-slider-wrap">
+                <input
                 type="range"
                 id="scale-slider"
                 class="scale-slider"
@@ -137,90 +191,571 @@
                 step="1"
                 value="100"
               />
-              <div class="scale-ticks">
-                <span>20%</span>
-                <span class="scale-tick-mid">100%</span>
-                <span>150%</span>
+                <div class="scale-ticks">
+                  <span>
+                    20%
+                  </span>
+                  <span class="scale-tick-mid">
+                    100%
+                  </span>
+                  <span>
+                    150%
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
-
-          <div class="menu-sep"></div>
-
-          <button class="menu-item" data-action="toggle-obs" title="开启本机透明 OBS 浏览器源，免绿幕抠像，密码防偷窥同步生效">
-            <span>开启 OBS 透明直播源</span>
-            <span class="menu-check" id="chk-obs"></span>
-          </button>
-          <button class="menu-item" data-action="copy-obs" id="btn-copy-obs" title="复制地址并在 OBS 中添加「浏览器」来源即可">
-            <span>复制 OBS 透明源地址</span>
-            <span class="menu-hint" id="obs-copy-hint">免抠像</span>
-          </button>
-          <button class="menu-item hidden" data-action="toggle-obs-hide" id="btn-obs-hide" title="仅在 OBS 画面中显示小猫，打游戏时不遮挡桌面视野">
-            <span>仅 OBS 显示（隐藏桌面猫）</span>
-            <span class="menu-check" id="chk-obs-hide"></span>
-          </button>
-
-          <div class="menu-sep"></div>
-
-          <button class="menu-item" data-action="toggle-mcp">
-            <span>开启 MCP 扩展</span>
-            <span class="menu-check" id="chk-mcp">✓</span>
-          </button>
-          <button class="menu-item" data-action="copy-mcp" id="btn-copy-mcp">
-            <span>复制 MCP 配置</span>
-            <span class="menu-hint" id="mcp-copy-hint">AI 捏猫</span>
-          </button>
-
-          <div class="menu-sep"></div>
-
-          <button class="menu-item" data-action="desktop-shortcut" id="btn-desktop-shortcut">
-            <span>创建桌面图标</span>
-            <span class="menu-hint" id="shortcut-hint">KuroCat</span>
-          </button>
-          <button class="menu-item" data-action="reset-pos">
-            <span>重置位置到右下角</span>
-          </button>
-        </div>
-        <div class="tab-panel hidden" id="shortcut-tab-panel" data-tab-panel="shortcuts"></div>
-
-        <div class="tab-panel hidden" id="mood-tab-panel" data-tab-panel="mood" role="tabpanel" aria-labelledby="mood-tab">
-          <div class="menu-scale-row">
-            <div class="mood-score-heading">
-              <span id="mood-status" class="menu-scale-label">心情</span>
-              <span id="mood-score-label" class="menu-hint"></span>
+          </section>
+        </section>
+        <section class="tab-panel hidden" id="mood-page" data-tab-panel="mood" role="tabpanel" aria-labelledby="mood-tab">
+          <header class="page-heading">
+            <h1>
+              桌面互动
+            </h1>
+            <p>
+              设置互动反馈、键盘动作和心情行为。
+            </p>
+          </header>
+          <section class="settings-card">
+            <h2>
+              互动反馈
+            </h2>
+            <button class="menu-item" data-action="toggle-sound">
+              <span>
+                摸头呼噜声
+              </span>
+              <span class="menu-check" id="chk-sound">
+                ✓
+              </span>
+            </button>
+            <button class="menu-item" data-action="toggle-bubbles">
+              <span>
+                悬浮按键气泡
+              </span>
+              <span class="menu-check" id="chk-bubbles">
+                ✓
+              </span>
+            </button>
+            <button class="menu-item" data-action="toggle-privacy" title="检测到输入密码时猫猫自动闭眼、大肥鱼双手捂眼并隐藏全部按键">
+              <span>
+                输密码自动闭眼防偷窥
+              </span>
+              <span class="menu-check" id="chk-privacy">
+                ✓
+              </span>
+            </button>
+          </section>
+          <section class="settings-card">
+            <h2>
+              键盘与尾巴
+            </h2>
+            <div class="menu-scale-row">
+              <span class="menu-scale-label">
+                键盘配列与方向
+              </span>
+              <div class="kb-pills">
+                <button class="kb-pill active" data-kblayout="65" type="button">
+                  65% 紧凑
+                </button>
+                <button class="kb-pill" data-kblayout="108" type="button">
+                  108 全尺寸
+                </button>
+              </div>
+              <div class="kb-pills">
+                <button class="kb-pill active" data-kborient="cat" type="button">
+                  面向猫咪
+                </button>
+                <button class="kb-pill" data-kborient="viewer" type="button">
+                  面向观众
+                </button>
+              </div>
             </div>
-            <meter id="mood-score" aria-label="心情值" min="0" max="100"></meter>
-          </div>
-
-          <div class="menu-sep"></div>
-
-          <button id="mood-pranks" class="menu-item mood-menu-action" type="button" role="switch" aria-checked="false" disabled>
-            <span>允许恶作剧</span><span id="mood-pranks-check" class="menu-check" aria-hidden="true"></span>
-          </button>
-          <button id="mood-quiet" class="menu-item mood-menu-action" type="button">
-            <span id="mood-quiet-label">暂时安静 1 小时</span>
-          </button>
-
-          <div class="menu-sep"></div>
-
-          <div class="menu-scale-row"><span class="menu-scale-label">试玩恶作剧</span></div>
-          <button class="menu-item mood-menu-action" data-mood-preview="shake" type="button"><span>抖窗口</span><span class="mood-action-arrow" aria-hidden="true">›</span></button>
-          <button class="menu-item mood-menu-action" data-mood-preview="tug" type="button"><span>拽窗口</span><span class="mood-action-arrow" aria-hidden="true">›</span></button>
-          <button class="menu-item mood-menu-action" data-mood-preview="seesaw" type="button"><span>踩跷跷板</span><span class="mood-action-arrow" aria-hidden="true">›</span></button>
-          <p id="mood-menu-error" role="status"></p>
-        </div>
-      </div>
-
-      <button class="footer-btn" id="btn-feeding-menu" type="button" hidden>文件投喂区</button>
-      <div class="tab-footer">
-        <button class="footer-btn" id="btn-ai-menu" hidden type="button">AI 聊天</button>
-        <button class="footer-btn" data-action="check-update" id="btn-check-update" type="button">
-          <span id="update-hint">检查更新 v5.1.0</span>
-        </button>
-        <button class="footer-btn danger" data-action="quit" type="button">退出</button>
-      </div>
+            <div class="menu-scale-row">
+              <div class="scale-header">
+                <span class="menu-scale-label">
+                  尾巴拍键模式
+                </span>
+                <span class="tail-mode-badge" id="tail-mode-badge">
+                  智能第三只手
+                </span>
+              </div>
+              <div class="tail-mode-pills">
+                <button class="kb-pill active" data-tailmode="smart" type="button" title="平时双手打字，两手忙不过来或敲完回车时自动出尾">
+                  智能
+                </button>
+                <button class="kb-pill" data-tailmode="custom" type="button" title="只拍你亲手勾选的按键">
+                  自定义
+                </button>
+                <button class="kb-pill" data-tailmode="edge" type="button" title="近尾外侧边缘区（不拆 WASD）">
+                  边缘
+                </button>
+                <button class="kb-pill" data-tailmode="off" type="button" title="尾巴只自然摆动，不拍任何键">
+                  关闭
+                </button>
+              </div>
+              <button class="tail-pick-trigger" data-action="open-tail-picker" id="btn-open-tail-picker" type="button">
+                <span>
+                  🐾 在键盘上点选尾巴按键
+                </span>
+                <span class="menu-hint" id="tail-keys-count">
+                  4 键
+                </span>
+              </button>
+            </div>
+          </section>
+          <section class="settings-card" id="mood-feature" hidden>
+            <h2>
+              心情与恶作剧
+            </h2>
+            <div id="mood-tab-panel">
+              <div class="menu-scale-row">
+                <div class="mood-score-heading">
+                  <span id="mood-status" class="menu-scale-label">
+                    心情
+                  </span>
+                  <span id="mood-score-label" class="menu-hint">
+                  </span>
+                </div>
+                <meter id="mood-score" aria-label="心情值" min="0" max="100">
+                </meter>
+              </div>
+              <div class="menu-sep">
+              </div>
+              <button id="mood-pranks" class="menu-item mood-menu-action" type="button" role="switch" aria-checked="false" disabled>
+                <span>
+                  允许恶作剧
+                </span>
+                <span id="mood-pranks-check" class="menu-check" aria-hidden="true">
+                </span>
+              </button>
+              <button id="mood-quiet" class="menu-item mood-menu-action" type="button">
+                <span id="mood-quiet-label">
+                  暂时安静 1 小时
+                </span>
+              </button>
+              <div class="menu-sep">
+              </div>
+              <div class="menu-scale-row">
+                <span class="menu-scale-label">
+                  试玩恶作剧
+                </span>
+              </div>
+              <button class="menu-item mood-menu-action" data-mood-preview="shake" type="button">
+                <span>
+                  抖窗口
+                </span>
+                <span class="mood-action-arrow" aria-hidden="true">
+                  ›
+                </span>
+              </button>
+              <button class="menu-item mood-menu-action" data-mood-preview="tug" type="button">
+                <span>
+                  拽窗口
+                </span>
+                <span class="mood-action-arrow" aria-hidden="true">
+                  ›
+                </span>
+              </button>
+              <button class="menu-item mood-menu-action" data-mood-preview="seesaw" type="button">
+                <span>
+                  踩跷跷板
+                </span>
+                <span class="mood-action-arrow" aria-hidden="true">
+                  ›
+                </span>
+              </button>
+              <p id="mood-menu-error" role="status">
+              </p>
+            </div>
+          </section>
+          <section class="settings-card" id="feeding-feature" hidden>
+            <h2>
+              文件投喂
+            </h2>
+            <p class="section-note">
+              在投喂区生成零食，或管理暴食模式。
+            </p>
+            <button id="btn-feeding-menu" type="button" hidden>
+              打开文件投喂区
+            </button>
+          </section>
+        </section>
+        <section class="tab-panel hidden" id="shortcuts-page" data-tab-panel="shortcuts" role="tabpanel" aria-labelledby="shortcut-tab">
+          <header class="page-heading">
+            <h1>
+              快捷启动
+            </h1>
+            <p>
+              管理常用入口、快捷场景与启动动画。
+            </p>
+          </header>
+          <section class="settings-card">
+            <h2>
+              场景与入口
+            </h2>
+            <div id="shortcut-tab-panel">
+            </div>
+          </section>
+        </section>
+        <section class="tab-panel hidden" id="ai-page" data-tab-panel="ai" role="tabpanel" aria-labelledby="ai-tab">
+          <header class="page-heading">
+            <h1>
+              AI 聊天
+            </h1>
+            <p>
+              连接模型，调整主动搭话。
+            </p>
+          </header>
+          <section class="settings-card">
+            <h2>
+              模型与搭话
+            </h2>
+            <div class="section-toolbar">
+              <span>
+                配置兼容 Chat Completions 的模型服务。
+              </span>
+              <button id="btn-ai-menu" type="button">
+                打开聊天
+              </button>
+            </div>
+            <form id="settings">
+              <label>
+                模型 API 地址
+                <input id="endpoint" type="url" required placeholder="https://你的服务地址/v1/chat/completions">
+              </label>
+              <label>
+                模型名称
+                <input id="model" required maxlength="150" placeholder="填写服务提供的模型名">
+              </label>
+              <label>
+                API 密钥
+                <input id="key" type="password" maxlength="2000" autocomplete="off" placeholder="不需要密钥时留空">
+              </label>
+              <label id="forget-row" hidden>
+                <input id="forget-key" type="checkbox">
+                清除已保存的密钥
+              </label>
+              <label>
+                <input id="proactive" type="checkbox">
+                允许桌宠主动搭话
+              </label>
+              <label>
+                搭话频率
+                <select id="frequency">
+                  <option value="quiet">
+                    安静 · 60–120 分钟
+                  </option>
+                  <option value="normal">
+                    适中 · 30–60 分钟
+                  </option>
+                  <option value="active">
+                    活跃 · 10–25 分钟
+                  </option>
+                </select>
+              </label>
+              <div class="controls">
+                <button type="submit">
+                  保存设置
+                </button>
+                <button type="button" id="test">
+                  测试已保存的连接
+                </button>
+                <button type="button" id="try-opener">
+                  试着搭话
+                </button>
+                <button type="button" id="mute">
+                  今天别搭话
+                </button>
+              </div>
+              <small>
+                聊天记录保存在本机。请求时，最近几条聊天会发给你配置的模型服务。
+              </small>
+              <p id="ai-settings-status" role="status" aria-live="polite">
+              </p>
+            </form>
+          </section>
+        </section>
+        <section class="tab-panel hidden" id="work-page" data-tab-panel="work" role="tabpanel" aria-labelledby="work-tab">
+          <header class="page-heading">
+            <h1>
+              工作陪伴
+            </h1>
+            <p>
+              查看 Codex 状态，处理工作交接。
+            </p>
+          </header>
+          <section class="settings-card">
+            <h2>
+              Codex 工作模式
+            </h2>
+            <div id="codex-work-settings" hidden>
+              <button id="codex-work-toggle" class="menu-item" type="button" role="switch" aria-checked="false">
+                <span>
+                  Codex 工作模式
+                </span>
+                <span id="codex-work-check" class="menu-check" aria-hidden="true">
+                </span>
+              </button>
+              <details class="menu-scale-row" id="codex-work-help" hidden>
+                <summary class="menu-scale-label" id="codex-work-state">
+                  等待 Codex
+                </summary>
+                <p class="menu-scale-label">
+                  把配置添加到用户级 hooks.json，并在 Codex 中信任这组 Hooks。
+                </p>
+                <textarea id="codex-work-hooks" rows="4" readonly aria-label="Codex Hooks 配置">
+                </textarea>
+                <button class="kb-pill" id="codex-work-copy" type="button">
+                  复制 Hooks 配置
+                </button>
+                <p class="menu-scale-label" id="codex-work-error" role="status">
+                </p>
+              </details>
+              <details class="menu-scale-row" id="codex-handoff" hidden>
+                <summary class="menu-scale-label" id="codex-handoff-title">
+                  工作交接
+                </summary>
+                <ul id="codex-handoff-list" aria-label="Codex 会话状态">
+                </ul>
+                <div class="shortcut-actions">
+                  <button type="button" id="codex-handoff-open">
+                    打开 Codex
+                  </button>
+                  <button type="button" id="codex-handoff-clear" disabled>
+                    清除已完成
+                  </button>
+                </div>
+                <p class="menu-scale-label" id="codex-handoff-error" role="status">
+                </p>
+              </details>
+              <div class="menu-sep">
+              </div>
+            </div>
+          </section>
+        </section>
+        <section class="tab-panel hidden" id="backup-page" data-tab-panel="backup" role="tabpanel" aria-labelledby="backup-tab">
+          <header class="page-heading">
+            <h1>
+              备份与同步
+            </h1>
+            <p>
+              保存配置，或在不同电脑之间同步。
+            </p>
+          </header>
+          <section class="settings-card">
+            <div id="config-backup" hidden>
+              <h2>
+                本地备份
+              </h2>
+              <p class="menu-scale-label">
+                备份外观、快捷场景、角色、AI 连接设置和心情偏好。密钥、聊天记录、投喂队列及 Codex 本机状态不参与同步。
+              </p>
+              <div class="shortcut-actions">
+                <button type="button" id="config-export">
+                  导出文件
+                </button>
+                <button type="button" id="config-import">
+                  导入文件
+                </button>
+              </div>
+              <h2 class="webdav-title">
+                WebDAV 同步
+              </h2>
+              <p id="webdav-connection-state" class="section-note">
+                尚未配置连接
+              </p>
+              <details id="webdav-connection">
+                <summary>
+                  配置连接
+                </summary>
+                <form id="webdav-form">
+                  <label>
+                    WebDAV 服务地址或配置文件地址
+                    <input id="webdav-url" type="url" placeholder="https://dav.example.com/dav/" maxlength="1600" required spellcheck="false" />
+                  </label>
+                  <label>
+                    账号
+                    <input id="webdav-username" type="text" maxlength="256" autocomplete="username" spellcheck="false" />
+                  </label>
+                  <label>
+                    密码 / 应用密码
+                    <input id="webdav-password" type="password" maxlength="2000" autocomplete="new-password" placeholder="留空保留已保存密码" />
+                  </label>
+                  <label class="config-checkbox">
+                    <input id="webdav-clear-password" type="checkbox" />
+                    清除该地址与账号已保存的密码
+                  </label>
+                  <p class="menu-scale-label">
+                    同步目录会自动创建。密码只保存在本机 Windows 凭据管理器，建议使用服务提供的应用密码。
+                  </p>
+                  <button type="submit" class="primary">
+                    保存并测试
+                  </button>
+                </form>
+              </details>
+              <div class="shortcut-actions sync-actions">
+                <button type="button" id="webdav-test">测试连接</button>
+                <button type="button" id="webdav-upload">
+                  上传本机配置
+                </button>
+                <button type="button" id="webdav-download">
+                  下载并恢复
+                </button>
+              </div>
+              <dialog id="config-preview" aria-label="确认恢复配置">
+                <h2>
+                  恢复配置
+                </h2>
+                <p id="config-preview-text" class="menu-scale-label">
+                </p>
+                <p class="menu-scale-label">
+                  将覆盖备份中包含的设置并重启应用。聊天记录和本机位置、开机启动、服务端口保留。旧配置会自动备份到本机。
+                </p>
+                <div class="shortcut-actions">
+                  <button type="button" id="config-restore">
+                    确认恢复并重启
+                  </button>
+                  <button type="button" id="config-cancel">
+                    取消
+                  </button>
+                </div>
+              </dialog>
+              <dialog id="webdav-upload-confirm" aria-label="确认上传配置">
+                <h2>
+                  上传配置
+                </h2>
+                <p class="menu-scale-label">
+                  上传将覆盖服务器上的同名配置文件，确定继续？
+                </p>
+                <div class="shortcut-actions">
+                  <button type="button" id="webdav-upload-confirmed">
+                    确认覆盖并上传
+                  </button>
+                  <button type="button" id="webdav-upload-cancel">
+                    取消
+                  </button>
+                </div>
+              </dialog>
+              <p id="config-backup-status" class="menu-scale-label" role="status" aria-live="polite">
+              </p>
+            </div>
+          </section>
+        </section>
+        <section class="tab-panel hidden" id="system-page" data-tab-panel="system" role="tabpanel" aria-labelledby="system-tab">
+          <header class="page-heading">
+            <h1>
+              系统与高级
+            </h1>
+            <p>
+              设置桌面行为、扩展服务和应用更新。
+            </p>
+          </header>
+          <section class="settings-card">
+            <h2>
+              桌面与启动
+            </h2>
+            <button class="menu-item" data-action="toggle-top">
+              <span>
+                始终置顶显示
+              </span>
+              <span class="menu-check" id="chk-top">
+                ✓
+              </span>
+            </button>
+            <button class="menu-item" data-action="toggle-lock" id="btn-toggle-lock" title="开启后重启保持锁定，按住 Alt 或在托盘可随时解锁">
+              <span id="lbl-toggle-lock">
+                锁定鼠标穿透（Alt 解锁）
+              </span>
+              <span class="menu-check" id="chk-lock">
+              </span>
+            </button>
+            <button class="menu-item" data-action="toggle-autostart">
+              <span>
+                开机自动启动
+              </span>
+              <span class="menu-check" id="chk-autostart">
+              </span>
+            </button>
+            <button class="menu-item" data-action="desktop-shortcut" id="btn-desktop-shortcut">
+              <span>
+                创建桌面图标
+              </span>
+              <span class="menu-hint" id="shortcut-hint">
+                KuroCat
+              </span>
+            </button>
+            <button class="menu-item" data-action="reset-pos">
+              <span>
+                重置位置到右下角
+              </span>
+            </button>
+          </section>
+          <section class="settings-card">
+            <h2>
+              OBS 直播源
+            </h2>
+            <button class="menu-item" data-action="toggle-obs" title="开启本机透明 OBS 浏览器源，免绿幕抠像，密码防偷窥同步生效">
+              <span>
+                开启 OBS 透明直播源
+              </span>
+              <span class="menu-check" id="chk-obs">
+              </span>
+            </button>
+            <button class="menu-item" data-action="copy-obs" id="btn-copy-obs" title="复制地址并在 OBS 中添加「浏览器」来源即可">
+              <span>
+                复制 OBS 透明源地址
+              </span>
+              <span class="menu-hint" id="obs-copy-hint">
+                免抠像
+              </span>
+            </button>
+            <button class="menu-item hidden" data-action="toggle-obs-hide" id="btn-obs-hide" title="仅在 OBS 画面中显示小猫，打游戏时不遮挡桌面视野">
+              <span>
+                仅 OBS 显示（隐藏桌面猫）
+              </span>
+              <span class="menu-check" id="chk-obs-hide">
+              </span>
+            </button>
+          </section>
+          <section class="settings-card">
+            <h2>
+              MCP 扩展
+            </h2>
+            <button class="menu-item" data-action="toggle-mcp">
+              <span>
+                开启 MCP 扩展
+              </span>
+              <span class="menu-check" id="chk-mcp">
+                ✓
+              </span>
+            </button>
+            <button class="menu-item" data-action="copy-mcp" id="btn-copy-mcp">
+              <span>
+                复制 MCP 配置
+              </span>
+              <span class="menu-hint" id="mcp-copy-hint">
+                AI 捏猫
+              </span>
+            </button>
+          </section>
+          <section class="settings-card">
+            <h2>
+              关于 KuroCat
+            </h2>
+            <p class="section-note">
+              检查新版本，获取功能更新与修复。
+            </p>
+            <button class="footer-btn" data-action="check-update" id="btn-check-update" type="button">
+              <span id="update-hint">
+                检查更新 v5.1.0
+              </span>
+            </button>
+          </section>
+        </section>
+        <p id="settings-status" role="status" aria-live="polite">
+        </p>
+      </main>
     </div>
-
-    <script type="module" src="/src/menuMain.ts"></script>
+    <script type="module" src="/src/menuMain.ts">
+    </script>
   </body>
 </html>
